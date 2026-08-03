@@ -1,0 +1,19 @@
+services:
+  mele-api:
+    build: ./apps/api
+    ports:
+      - "8787:8000"
+    environment:
+      MELE_DATA_DIR: /data
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      OLLAMA_MODEL: llama3.1
+      OPENCLAW_GATEWAY_URL: http://host.docker.internal:18789
+      OPENCLAW_SKILL: uke-chart
+      CORS_ORIGINS: http://localhost:5173
+    volumes:
+      - mele_data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  mele_data:

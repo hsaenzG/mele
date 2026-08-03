@@ -1,0 +1,80 @@
+{
+  "id": "somewhere-over-the-rainbow-demo",
+  "title": "Somewhere Over the Rainbow",
+  "artist": "Israel Kamakawiwo'ole",
+  "instrument": "ukulele",
+  "tuning": "GCEA",
+  "key": "C",
+  "tempo_bpm": 60,
+  "time_signature": "4/4",
+  "source_url": "fixture://local",
+  "fetched_at": "2026-08-03T00:00:00Z",
+  "warnings": ["Demo fixture for local practice"],
+  "difficulty": 1,
+  "difficulty_reasons": ["4 open chords"],
+  "chord_vocabulary": ["C", "Am", "F", "G", "Em"],
+  "sections": [
+    {
+      "name": "Intro",
+      "lines": [
+        {
+          "lyrics": "Oooh oooh oooh oooh",
+          "chords": [
+            { "chord": "C", "start_beat": 0, "beat_length": 4 },
+            { "chord": "Em", "start_beat": 4, "beat_length": 4 },
+            { "chord": "Am", "start_beat": 8, "beat_length": 4 },
+            { "chord": "F", "start_beat": 12, "beat_length": 4 }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Verse",
+      "lines": [
+        {
+          "lyrics": "Somewhere over the rainbow",
+          "chords": [
+            { "chord": "C", "start_beat": 0, "beat_length": 4 },
+            { "chord": "Em", "start_beat": 4, "beat_length": 4 },
+            { "chord": "F", "start_beat": 8, "beat_length": 4 },
+            { "chord": "C", "start_beat": 12, "beat_length": 4 }
+          ]
+        },
+        {
+          "lyrics": "Way up high",
+          "chords": [
+            { "chord": "F", "start_beat": 0, "beat_length": 4 },
+            { "chord": "C", "start_beat": 4, "beat_length": 4 },
+            { "chord": "G", "start_beat": 8, "beat_length": 4 },
+            { "chord": "Am", "start_beat": 12, "beat_length": 4 }
+          ]
+        },
+        {
+          "lyrics": "And the dreams that you dream of",
+          "chords": [
+            { "chord": "F", "start_beat": 0, "beat_length": 4 },
+            { "chord": "G", "start_beat": 4, "beat_length": 4 },
+            { "chord": "Am", "start_beat": 8, "beat_length": 4 },
+            { "chord": "F", "start_beat": 12, "beat_length": 4 }
+          ]
+        },
+        {
+          "lyrics": "Once in a lullaby",
+          "chords": [
+            { "chord": "C", "start_beat": 0, "beat_length": 4 },
+            { "chord": "G", "start_beat": 4, "beat_length": 4 },
+            { "chord": "Am", "start_beat": 8, "beat_length": 4 },
+            { "chord": "F", "start_beat": 12, "beat_length": 4 }
+          ]
+        }
+      ]
+    }
+  ],
+  "shapes": {
+    "C": { "frets": [0, 0, 0, 3], "fingers": [0, 0, 0, 3] },
+    "Am": { "frets": [2, 0, 0, 0], "fingers": [2, 0, 0, 0] },
+    "F": { "frets": [2, 0, 1, 0], "fingers": [2, 0, 1, 0] },
+    "G": { "frets": [0, 2, 3, 2], "fingers": [0, 1, 3, 2] },
+    "Em": { "frets": [0, 4, 3, 2], "fingers": [0, 3, 2, 1] }
+  }
+}
