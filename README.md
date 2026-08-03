@@ -38,14 +38,19 @@ cd apps/web && npm install && npm run dev
 # → http://localhost:5173
 ```
 
-Without Docker, run the API locally:
+## Note for local API without Docker
+
+Use **Python 3.12** (not 3.14) for the venv:
 
 ```bash
 cd apps/api
-python -m venv .venv && source .venv/bin/activate
+/opt/homebrew/bin/python3.12 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 MELE_DATA_DIR=../../data uvicorn mele_api.main:app --reload --port 8787
 ```
+
+Docker remains the preferred path when the daemon is running (`docker compose up --build`).
 
 ## Repo layout
 
