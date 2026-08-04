@@ -67,10 +67,6 @@ fixtures/               SongChart JSON de ejemplo
 docker-compose.yml
 ```
 
-## Fuente de diseño
-
-Vault de Obsidian: `hazel-Developer-Insight-Engine/Projects/Mele`
-
 ## Licencia
 
 Personal / MIT para el código. Los charts de acordes que importes son tu responsabilidad; Mele guarda `source_url` para atribución.
