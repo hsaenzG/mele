@@ -17,6 +17,7 @@ export type SongChart = {
   artist: string;
   key?: string | null;
   tempo_bpm?: number | null;
+  time_signature?: string;
   difficulty: number;
   chord_vocabulary: string[];
   sections: {
@@ -29,6 +30,26 @@ export type SongChart = {
   shapes: Record<string, ChordShape>;
   warnings?: string[];
   source_url?: string | null;
+  chart_confirmed?: boolean;
+  chart_confirmed_at?: string | null;
+};
+
+export type ValidationIssue = {
+  severity: "error" | "warning" | "info" | string;
+  code: string;
+  message: string;
+  path?: string | null;
+};
+
+export type ChartValidationResult = {
+  song_id: string;
+  status: "passed" | "passed_with_warnings" | "failed" | string;
+  checked_at: string;
+  issues: ValidationIssue[];
+  llm_reviewed: boolean;
+  can_practice: boolean;
+  summary: string;
+  chart?: SongChart | null;
 };
 
 export type Learner = {
@@ -73,6 +94,15 @@ export const api = {
     req<SongChart>("/songs/search", {
       method: "POST",
       body: JSON.stringify({ query, artist }),
+    }),
+  validateSong: (id: string, useLlm = true) =>
+    req<ChartValidationResult>(`/songs/${id}/validate?use_llm=${useLlm ? "true" : "false"}`, {
+      method: "POST",
+    }),
+  confirmSong: (id: string, force = false) =>
+    req<SongChart>(`/songs/${id}/confirm`, {
+      method: "POST",
+      body: JSON.stringify({ force }),
     }),
   learner: () => req<Learner>("/learner"),
   startSession: (song_id: string, ranked = true) =>

@@ -9,15 +9,20 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from .models import (
+    ChartValidationResult,
+    ConfirmChartRequest,
     ImportRequest,
     LearnerProfile,
     PracticeCompleteRequest,
     SearchRequest,
     SongChart,
     SongSummary,
+    ValidationIssue,
+    utc_now,
 )
 from .progression import apply_xp, compute_session_xp, update_mastery_from_events
 from .store import Store, parse_simple_chart
+from .validate import build_validation_result
 
 _data_env = os.environ.get("MELE_DATA_DIR")
 DATA_DIR = (
@@ -153,6 +158,7 @@ def get_song(song_id: str) -> SongChart:
 @app.post("/songs/import", response_model=SongChart)
 def import_song(body: ImportRequest) -> SongChart:
     chart = parse_simple_chart(body.title, body.artist, body.text, body.source_url)
+    chart = chart.model_copy(update={"chart_confirmed": False, "chart_confirmed_at": None})
     return store.save_song(chart)
 
 
@@ -165,6 +171,7 @@ async def search_song(body: SearchRequest) -> SongChart:
     # Try OpenClaw skill bridge (best-effort). If unavailable, clear error.
     try:
         chart = await _openclaw_fetch_chart(body.query, body.artist)
+        chart = chart.model_copy(update={"chart_confirmed": False, "chart_confirmed_at": None})
         return store.save_song(chart)
     except Exception as exc:
         raise HTTPException(
@@ -180,6 +187,157 @@ async def search_song(body: SearchRequest) -> SongChart:
                 "reason": str(exc),
             },
         ) from exc
+
+
+@app.post("/songs/{song_id}/validate", response_model=ChartValidationResult)
+async def validate_song(song_id: str, use_llm: bool = True) -> ChartValidationResult:
+    chart = store.get_song(song_id)
+    if not chart:
+        raise HTTPException(404, "Song not found")
+
+    llm_reviewed = False
+    extra: list[ValidationIssue] = []
+    llm_notes: list[str] = []
+
+    if use_llm:
+        try:
+            llm_notes, llm_issues = await _llm_review_chart(chart)
+            extra.extend(llm_issues)
+            llm_reviewed = True
+        except Exception as exc:
+            extra.append(
+                ValidationIssue(
+                    severity="info",
+                    code="llm_unavailable",
+                    message=f"No se pudo hacer la revisión musical con Ollama ({exc}). Se usó solo la validación estructural.",
+                )
+            )
+
+    result = build_validation_result(
+        chart,
+        llm_reviewed=llm_reviewed,
+        llm_notes=llm_notes,
+        extra_issues=extra,
+    )
+    return result.model_copy(update={"chart": chart})
+
+
+@app.post("/songs/{song_id}/confirm", response_model=SongChart)
+def confirm_song(song_id: str, body: ConfirmChartRequest | None = None) -> SongChart:
+    """Mark chart as reviewed/confirmed so practice can start."""
+    body = body or ConfirmChartRequest()
+    chart = store.get_song(song_id)
+    if not chart:
+        raise HTTPException(404, "Song not found")
+
+    structural = build_validation_result(chart, llm_reviewed=False)
+    if structural.status == "failed" and not body.force:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "error": "validation_failed",
+                "message": structural.summary,
+                "issues": [i.model_dump() for i in structural.issues if i.severity == "error"],
+            },
+        )
+
+    confirmed = chart.model_copy(
+        update={"chart_confirmed": True, "chart_confirmed_at": utc_now()}
+    )
+    return store.save_song(confirmed)
+
+
+async def _llm_review_chart(chart: SongChart) -> tuple[list[str], list[ValidationIssue]]:
+    """Ask Ollama to sanity-check musical correctness of the chart. Best-effort."""
+    compact = {
+        "title": chart.title,
+        "artist": chart.artist,
+        "key": chart.key,
+        "tempo_bpm": chart.tempo_bpm,
+        "time_signature": chart.time_signature,
+        "chord_vocabulary": chart.chord_vocabulary,
+        "sections": [
+            {
+                "name": s.name,
+                "lines": [
+                    {
+                        "lyrics": ln.lyrics,
+                        "chords": [
+                            {
+                                "chord": ev.chord,
+                                "start_beat": ev.start_beat,
+                                "beat_length": ev.beat_length,
+                            }
+                            for ev in ln.chords
+                        ],
+                    }
+                    for ln in s.lines
+                ],
+            }
+            for s in chart.sections
+        ],
+        "shapes": {k: v.frets for k, v in chart.shapes.items()},
+    }
+
+    async with httpx.AsyncClient(timeout=90.0) as client:
+        model = await _resolve_ollama_model(client)
+        prompt = {
+            "model": model,
+            "stream": False,
+            "format": "json",
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "You review ukulele SongCharts for musical plausibility. "
+                        "Return ONLY JSON with keys:\n"
+                        "ok (boolean),\n"
+                        "notes (string array of short Spanish observations),\n"
+                        "issues (array of {severity: warning|error|info, message: string in Spanish}).\n"
+                        "Check: typical chord progression for the song if known, tempo, "
+                        "whether lyrics/chords align, missing sections, wrong key, "
+                        "unrealistic beat lengths. Be concise. If unsure, ok=true with notes."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": json.dumps(compact, ensure_ascii=False),
+                },
+            ],
+        }
+        r = await client.post(f"{OLLAMA_BASE_URL}/api/chat", json=prompt)
+        r.raise_for_status()
+        data = r.json()
+        content = data.get("message", {}).get("content") or "{}"
+        raw = json.loads(content)
+
+    notes = [str(n) for n in (raw.get("notes") or []) if str(n).strip()][:8]
+    issues: list[ValidationIssue] = []
+    for item in raw.get("issues") or []:
+        if not isinstance(item, dict):
+            continue
+        sev = str(item.get("severity") or "warning").lower()
+        if sev not in {"error", "warning", "info"}:
+            sev = "warning"
+        msg = str(item.get("message") or "").strip()
+        if not msg:
+            continue
+        issues.append(
+            ValidationIssue(
+                severity=sev,
+                code="llm_musical_review",
+                message=msg,
+            )
+        )
+    if raw.get("ok") is False and not any(i.severity == "error" for i in issues):
+        issues.append(
+            ValidationIssue(
+                severity="warning",
+                code="llm_not_ok",
+                message="La revisión musical marcó la partitura como dudosa.",
+            )
+        )
+    return notes, issues
 
 
 async def _openclaw_fetch_chart(query: str, artist: str | None) -> SongChart:

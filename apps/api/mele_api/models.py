@@ -48,6 +48,9 @@ class SongChart(BaseModel):
     chord_vocabulary: list[str] = Field(default_factory=list)
     sections: list[ChartSection] = Field(default_factory=list)
     shapes: dict[str, ChordShape] = Field(default_factory=dict)
+    # User confirmed the chart after the validation step
+    chart_confirmed: bool = False
+    chart_confirmed_at: str | None = None
 
     def ensure_vocabulary(self) -> SongChart:
         if self.chord_vocabulary:
@@ -59,6 +62,28 @@ class SongChart(BaseModel):
                     if event.chord not in found:
                         found.append(event.chord)
         return self.model_copy(update={"chord_vocabulary": found})
+
+
+class ValidationIssue(BaseModel):
+    severity: str  # error | warning | info
+    code: str
+    message: str
+    path: str | None = None
+
+
+class ChartValidationResult(BaseModel):
+    song_id: str
+    status: str  # passed | passed_with_warnings | failed
+    checked_at: str
+    issues: list[ValidationIssue] = Field(default_factory=list)
+    llm_reviewed: bool = False
+    can_practice: bool = True
+    summary: str = ""
+    chart: SongChart | None = None
+
+
+class ConfirmChartRequest(BaseModel):
+    force: bool = False  # allow practice even with warnings (not errors)
 
 
 class SongSummary(BaseModel):

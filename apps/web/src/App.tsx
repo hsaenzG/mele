@@ -8,6 +8,7 @@ import {
   rmsFromTimeDomain,
 } from "@mele/chord-engine";
 import { api, type Learner, type PracticeEvent, type SongChart, type SongSummary } from "./api";
+import { ChartReviewView } from "./ChartReview";
 import { Fretboard } from "./Fretboard";
 import { MeleAvatar } from "./MeleAvatar";
 import { RhythmGuide } from "./RhythmGuide";
@@ -33,8 +34,17 @@ import {
 } from "./songTiming";
 import { playChordAndWait, playTimedSequence, type PlayHandle } from "./ukeAudio";
 
-type View = "home" | "practice";
+type View = "home" | "review" | "practice";
 type SongPlayMode = "guide" | "demo" | "accompany";
+
+function goAfterChart(
+  chart: SongChart,
+  setChart: (c: SongChart) => void,
+  setView: (v: View) => void,
+) {
+  setChart(chart);
+  setView(chart.chart_confirmed ? "practice" : "review");
+}
 
 export default function App() {
   const [view, setView] = useState<View>("home");
@@ -109,9 +119,8 @@ export default function App() {
     setError(null);
     try {
       const result = await api.search(query.trim());
-      setChart(result);
       await refresh();
-      setView("practice");
+      goAfterChart(result, setChart, setView);
     } catch (err) {
       setError(String((err as Error).message ?? err));
     } finally {
@@ -129,10 +138,9 @@ export default function App() {
         artist: importArtist || "Unknown",
         text: importText,
       });
-      setChart(result);
       setImportOpen(false);
       await refresh();
-      setView("practice");
+      goAfterChart(result, setChart, setView);
     } catch (err) {
       setError(String((err as Error).message ?? err));
     } finally {
@@ -145,8 +153,7 @@ export default function App() {
     setError(null);
     try {
       const result = await api.song(id);
-      setChart(result);
-      setView("practice");
+      goAfterChart(result, setChart, setView);
     } catch (err) {
       setError(String((err as Error).message ?? err));
     } finally {
@@ -300,6 +307,20 @@ export default function App() {
             </ul>
           </section>
         </main>
+      )}
+
+      {view === "review" && chart && (
+        <ChartReviewView
+          chart={chart}
+          onBack={() => {
+            setChart(null);
+            setView("home");
+          }}
+          onConfirmed={(confirmed) => {
+            setChart(confirmed);
+            setView("practice");
+          }}
+        />
       )}
 
       {view === "practice" && chart && (
