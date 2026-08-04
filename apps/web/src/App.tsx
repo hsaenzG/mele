@@ -9,20 +9,32 @@ import {
 } from "@mele/chord-engine";
 import { api, type Learner, type PracticeEvent, type SongChart, type SongSummary } from "./api";
 import { Fretboard } from "./Fretboard";
+import { MeleAvatar } from "./MeleAvatar";
+import { RhythmGuide } from "./RhythmGuide";
+import { SongStaff } from "./SongStaff";
+import {
+  eighthIndexInBar,
+  STRUM_PATTERNS,
+  type StrumDir,
+  type StrumPatternId,
+} from "./rhythm";
+import {
+  ARTICLE_URL,
+  difficultyLabel,
+  hasArticleLink,
+  REPO_URL,
+  UKE_SONG_SUGGESTIONS,
+} from "./siteLinks";
+import {
+  flattenTimedChords,
+  formatBeats,
+  formatDuration,
+  totalDurationMs,
+} from "./songTiming";
+import { playChordAndWait, playTimedSequence, type PlayHandle } from "./ukeAudio";
 
 type View = "home" | "practice";
-
-function flattenChords(chart: SongChart): { chord: string; lyrics: string }[] {
-  const out: { chord: string; lyrics: string }[] = [];
-  for (const section of chart.sections) {
-    for (const line of section.lines) {
-      for (const c of line.chords) {
-        out.push({ chord: c.chord, lyrics: line.lyrics });
-      }
-    }
-  }
-  return out;
-}
+type SongPlayMode = "guide" | "demo" | "accompany";
 
 export default function App() {
   const [view, setView] = useState<View>("home");
@@ -45,9 +57,23 @@ export default function App() {
     setHealth({ ollama: h.ollama, openclaw: h.openclaw });
   }, []);
 
+  const pollHealth = useCallback(async () => {
+    try {
+      const h = await api.health();
+      setHealth({ ollama: h.ollama, openclaw: h.openclaw });
+    } catch {
+      setHealth({ ollama: false, openclaw: false });
+    }
+  }, []);
+
   useEffect(() => {
     refresh().catch((e) => setError(String(e.message ?? e)));
   }, [refresh]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => void pollHealth(), 15000);
+    return () => window.clearInterval(id);
+  }, [pollHealth]);
 
   const xpProgress = useMemo(() => {
     if (!learner) return 0;
@@ -132,8 +158,33 @@ export default function App() {
     <div className="shell">
       <header className="top">
         <div className="brand-block">
-          <p className="eyebrow">Local ukulele coach</p>
-          <h1 className="brand">Mele</h1>
+          <div className="brand-row">
+            <MeleAvatar mood="idle" size={72} className="brand-avatar" />
+            <div>
+              <p className="eyebrow">Local ukulele coach</p>
+              <h1 className="brand">Mele</h1>
+            </div>
+          </div>
+          <ul className="svc-status" aria-label="Estado de servicios AI">
+            <li
+              className={health?.ollama ? "on" : "off"}
+              title={health?.ollama ? "Ollama disponible" : "Ollama no disponible"}
+            >
+              <span className="svc-dot" aria-hidden />
+              Ollama
+              <span className="svc-label">{health ? (health.ollama ? "activo" : "inactivo") : "…"}</span>
+            </li>
+            <li
+              className={health?.openclaw ? "on" : "off"}
+              title={health?.openclaw ? "OpenClaw disponible" : "OpenClaw no disponible"}
+            >
+              <span className="svc-dot" aria-hidden />
+              OpenClaw
+              <span className="svc-label">
+                {health ? (health.openclaw ? "activo" : "inactivo") : "…"}
+              </span>
+            </li>
+          </ul>
         </div>
         {learner && (
           <div className="level-card" aria-label="Learning progress">
@@ -152,11 +203,6 @@ export default function App() {
       </header>
 
       {error && <div className="banner error">{error}</div>}
-      {health && (
-        <p className="health">
-          API ok · Ollama {health.ollama ? "on" : "off"} · OpenClaw {health.openclaw ? "on" : "off"}
-        </p>
-      )}
 
       {view === "home" && (
         <main className="home">
@@ -223,6 +269,36 @@ export default function App() {
               </ul>
             )}
           </section>
+
+          <section className="suggestions" aria-label="Canciones recomendadas de ukelele">
+            <h3>Recomendadas para buscar</h3>
+            <p className="muted">
+              Toca una sugerencia para rellenar la búsqueda. La dificultad es orientativa (1–5).
+            </p>
+            <ul className="suggestion-list">
+              {UKE_SONG_SUGGESTIONS.map((s) => (
+                <li key={`${s.title}-${s.artist}`}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery(s.title);
+                      setError(null);
+                    }}
+                    disabled={busy}
+                  >
+                    <span className="suggestion-main">
+                      <strong>{s.title}</strong>
+                      <span className="suggestion-artist">{s.artist}</span>
+                    </span>
+                    <span className={`diff-badge diff-${s.difficulty}`}>
+                      Nv {s.difficulty} · {difficultyLabel(s.difficulty)}
+                    </span>
+                    <span className="suggestion-why">{s.why}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
         </main>
       )}
 
@@ -236,6 +312,30 @@ export default function App() {
           }}
         />
       )}
+
+      <footer className="credit">
+        <p>
+          Hecho por{" "}
+          <a href="https://hazelsaenz.tech" target="_blank" rel="noopener noreferrer">
+            Hazel Sáenz
+          </a>
+        </p>
+        <p className="credit-links">
+          <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
+            Código en GitHub
+          </a>
+          <span aria-hidden>·</span>
+          {hasArticleLink() ? (
+            <a href={ARTICLE_URL} target="_blank" rel="noopener noreferrer">
+              Artículo técnico
+            </a>
+          ) : (
+            <span className="credit-pending" title="Define ARTICLE_URL en siteLinks.ts">
+              Artículo técnico (próximamente)
+            </span>
+          )}
+        </p>
+      </footer>
     </div>
   );
 }
@@ -247,7 +347,9 @@ function PracticeView({
   chart: SongChart;
   onBack: (learner?: Learner) => void;
 }) {
-  const sequence = useMemo(() => flattenChords(chart), [chart]);
+  const sequence = useMemo(() => flattenTimedChords(chart), [chart]);
+  const bpm = chart.tempo_bpm || 60;
+  const songMs = useMemo(() => totalDurationMs(sequence), [sequence]);
   const [index, setIndex] = useState(0);
   const [listening, setListening] = useState(false);
   const [status, setStatus] = useState<"listening" | "correct" | "incorrect" | "silent" | "detected">(
@@ -257,8 +359,22 @@ function PracticeView({
   const [confidence, setConfidence] = useState(0);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [levelUp, setLevelUp] = useState<Learner | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const [playingSong, setPlayingSong] = useState(false);
+  const [playMode, setPlayMode] = useState<SongPlayMode | null>(null);
+  const [avatarMood, setAvatarMood] = useState<"idle" | "playing" | "happy">("idle");
+  const [chordProgress, setChordProgress] = useState(0);
+  const [beatPulse, setBeatPulse] = useState(0);
+  const [beatsInChord, setBeatsInChord] = useState(4);
+  const [subBeat, setSubBeat] = useState<0 | 1>(0);
+  const [countInBeat, setCountInBeat] = useState<number | null>(null);
+  const [patternId, setPatternId] = useState<StrumPatternId>("downbeats");
+  const [currentStroke, setCurrentStroke] = useState<StrumDir>("-");
   const eventsRef = useRef<PracticeEvent[]>([]);
   const startedAt = useRef<number>(Date.now());
+  const songPlayRef = useRef<PlayHandle | null>(null);
+  const patternRef = useRef(patternId);
+  patternRef.current = patternId;
   const audioRef = useRef<{
     ctx: AudioContext;
     stream: MediaStream;
@@ -267,7 +383,9 @@ function PracticeView({
     raf: number;
   } | null>(null);
 
-  const expected = sequence[index]?.chord ?? "C";
+  const current = sequence[index];
+  const expected = current?.chord ?? "C";
+  const nextChord = sequence[index + 1]?.chord ?? null;
   const expectedRef = useRef(expected);
   expectedRef.current = expected;
   const vocabRef = useRef(chart.chord_vocabulary);
@@ -290,7 +408,23 @@ function PracticeView({
     setListening(false);
   }, []);
 
-  const startMic = useCallback(async () => {
+  const stopSongPlay = useCallback(() => {
+    songPlayRef.current?.stop();
+    songPlayRef.current = null;
+    setPlayingSong(false);
+    setPlayMode(null);
+    setPreviewing(false);
+    setAvatarMood("idle");
+    setChordProgress(0);
+    setBeatPulse(0);
+    setSubBeat(0);
+    setCountInBeat(null);
+    setCurrentStroke("-");
+  }, []);
+
+  const startMic = useCallback(async (opts?: { parallel?: boolean }) => {
+    if (!opts?.parallel) stopSongPlay();
+    if (audioRef.current) return;
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: false,
@@ -345,18 +479,131 @@ function PracticeView({
     const raf = requestAnimationFrame(tick);
     audioRef.current = { ctx, stream, analyser, stabilizer, raf };
     setListening(true);
-  }, []);
+  }, [stopSongPlay]);
 
-  useEffect(() => () => stopMic(), [stopMic]);
+  useEffect(
+    () => () => {
+      stopMic();
+      stopSongPlay();
+    },
+    [stopMic, stopSongPlay],
+  );
+
+  async function previewCurrentChord() {
+    if (playingSong) stopSongPlay();
+    setPreviewing(true);
+    setAvatarMood("playing");
+    try {
+      await playChordAndWait(expected, chart.shapes, 1.1);
+      setAvatarMood("happy");
+      window.setTimeout(() => setAvatarMood("idle"), 700);
+    } finally {
+      setPreviewing(false);
+    }
+  }
+
+  async function startSongMode(mode: SongPlayMode) {
+    if (playingSong && playMode === mode) {
+      stopSongPlay();
+      if (mode === "accompany") stopMic();
+      return;
+    }
+    if (playingSong) stopSongPlay();
+
+    if (mode === "accompany") {
+      try {
+        await startMic({ parallel: true });
+      } catch (err) {
+        setStatus("silent");
+        window.alert(
+          `Necesitas permitir el micrófono para «Acompáñame». ${String((err as Error).message ?? err)}`,
+        );
+        return;
+      }
+    } else if (listening) {
+      stopMic();
+    }
+
+    setPlayingSong(true);
+    setPlayMode(mode);
+    setAvatarMood("playing");
+    setChordProgress(0);
+    setIndex(0);
+
+    const steps = sequence.map((s) => ({
+      chord: s.chord,
+      durationMs: s.durationMs,
+      beatLength: s.beatLength,
+    }));
+
+    const playChords = mode === "demo" || mode === "accompany";
+    const strumEachBeat = mode === "demo" || mode === "accompany";
+    const chordVolume = mode === "accompany" ? 0.38 : 1;
+
+    songPlayRef.current = playTimedSequence(
+      steps,
+      chart.shapes,
+      bpm,
+      {
+        onChord: (i) => {
+          if (i < 0) {
+            setPlayingSong(false);
+            setPlayMode(null);
+            setAvatarMood("happy");
+            setChordProgress(0);
+            setBeatPulse(0);
+            setSubBeat(0);
+            setCountInBeat(null);
+            setCurrentStroke("-");
+            window.setTimeout(() => setAvatarMood("idle"), 900);
+            songPlayRef.current = null;
+            return;
+          }
+          setCountInBeat(null);
+          setIndex(i);
+          setAvatarMood("playing");
+          setBeatsInChord(Math.max(1, Math.round(sequence[i]?.beatLength ?? 4)));
+        },
+        onBeat: (chordIndex, beat) => {
+          if (chordIndex < 0) {
+            setCountInBeat(beat);
+            setBeatPulse(beat);
+            return;
+          }
+          setBeatPulse(beat);
+        },
+        onSubBeat: (chordIndex, beat, sub) => {
+          setSubBeat(sub);
+          if (chordIndex < 0) {
+            setCurrentStroke(sub === 0 ? "D" : "-");
+            return;
+          }
+          const eighth = eighthIndexInBar(beat, sub);
+          const stroke = STRUM_PATTERNS[patternRef.current].eights[eighth] ?? "-";
+          setCurrentStroke(stroke);
+        },
+        onProgress: (_i, elapsed, duration) => {
+          setChordProgress(duration > 0 ? elapsed / duration : 0);
+        },
+      },
+      {
+        metronome: true,
+        countInBeats: 4,
+        playChords,
+        strumEachBeat,
+        chordVolume,
+      },
+    );
+  }
 
   async function finish() {
     stopMic();
+    stopSongPlay();
     if (!sessionId) {
       onBack();
       return;
     }
     const minutes = (Date.now() - startedAt.current) / 60000;
-    // Downsample listening spam
     const compact = eventsRef.current.filter((e, i) => e.result !== "listening" || i % 15 === 0);
     const updated = await api.completeSession(sessionId, {
       events: compact,
@@ -367,69 +614,244 @@ function PracticeView({
     else onBack(updated);
   }
 
+  const sectionGroups = useMemo(() => {
+    const groups: { section: string; start: number; items: typeof sequence }[] = [];
+    for (let i = 0; i < sequence.length; i++) {
+      const item = sequence[i];
+      const last = groups[groups.length - 1];
+      if (!last || last.section !== item.section) {
+        groups.push({ section: item.section, start: i, items: [item] });
+      } else {
+        last.items.push(item);
+      }
+    }
+    return groups;
+  }, [sequence]);
+
+  const liveStageRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!playingSong || window.matchMedia("(max-width: 759px)").matches) return;
+    liveStageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [playingSong, playMode]);
+
   return (
-    <main className="practice">
-      <button type="button" className="back" onClick={() => finish()}>
-        ← Terminar y guardar XP
-      </button>
-      <div className="practice-head">
-        <h2>{chart.title}</h2>
-        <p>
-          {chart.artist}
-          {chart.source_url ? ` · ${chart.source_url}` : ""}
+    <main className={`practice dashboard ${playingSong ? "is-playing" : ""}`}>
+      <header className="dash-toolbar">
+        <button type="button" className="back" onClick={() => finish()}>
+          ← Guardar XP
+        </button>
+        <div className="dash-title">
+          <MeleAvatar
+            mood={avatarMood}
+            size={56}
+            chordLabel={previewing || playingSong ? expected : null}
+          />
+          <div>
+            <h2>{chart.title}</h2>
+            <p>
+              {chart.artist} · {bpm} BPM · {formatDuration(songMs)}
+            </p>
+          </div>
+        </div>
+        <div className="dash-actions">
+          <button
+            type="button"
+            className={playMode === "demo" ? "danger" : "play-song"}
+            onClick={() => void startSongMode("demo")}
+            disabled={previewing || (playingSong && playMode !== "demo")}
+          >
+            {playMode === "demo" ? "⏹ Detener" : "▶ Reproducir"}
+          </button>
+          <button
+            type="button"
+            className={playMode === "accompany" ? "danger" : "accompany-btn"}
+            onClick={() => void startSongMode("accompany")}
+            disabled={previewing || (playingSong && playMode !== "accompany")}
+          >
+            {playMode === "accompany" ? "⏹ Detener" : "🎸 Acompáñame"}
+          </button>
+          <button
+            type="button"
+            className={playMode === "guide" ? "danger" : "guide-song"}
+            onClick={() => void startSongMode("guide")}
+            disabled={previewing || (playingSong && playMode !== "guide")}
+          >
+            {playMode === "guide" ? "⏹ Detener" : "⏱ Ritmo"}
+          </button>
+        </div>
+      </header>
+
+      {playMode === "accompany" && (
+        <p className="accompany-banner dash-banner" aria-live="polite">
+          Modo <strong>Acompáñame</strong>: sigue ↓ / ↑ en el panel de ritmo y toca en paralelo.
         </p>
-      </div>
+      )}
 
-      <div className={`status-pill ${status}`}>{status}</div>
+      <div ref={liveStageRef} className="dash-grid">
+        <section className="dash-panel dash-fret" aria-label="Posición de los dedos">
+          <div className="dash-panel-head">
+            <h3>Posición</h3>
+            <span className="muted">{current ? `${current.section} · compás ${current.bar}` : ""}</span>
+          </div>
+          <Fretboard shape={shape} chord={expected} size="100%" />
+          <p className="lyrics dash-lyrics">{current?.lyrics || " "}</p>
+        </section>
 
-      <div className="chord-stage">
-        <div className="expected">
-          <span className="label">Esperado</span>
-          <span className="big">{expected}</span>
-        </div>
-        <div className="detected">
-          <span className="label">Detectado</span>
-          <span className="big">{detected ?? "—"}</span>
-          <span className="conf">{(confidence * 100).toFixed(0)}%</span>
-        </div>
-      </div>
+        <section className={`dash-panel dash-now ${previewing || playingSong ? "ringing" : ""}`}>
+          <div className="dash-panel-head">
+            <h3>Ahora</h3>
+            <span className={`status-pill ${status}`}>{status}</span>
+          </div>
+          {countInBeat != null && (
+            <div className="count-in" aria-live="polite">
+              Cuenta <span>{countInBeat}</span>
+            </div>
+          )}
+          <div className="chord-stage dash-chords">
+            <div className="expected">
+              <span className="label">Esperado</span>
+              <span className="big">{expected}</span>
+              {current && (
+                <div className="timing-meta">
+                  <span>{formatBeats(current.beatLength)}</span>
+                  <span>{formatDuration(current.durationMs)}</span>
+                  {nextChord && <span className="next-chord">luego → {nextChord}</span>}
+                </div>
+              )}
+              <div className="chord-progress" aria-hidden>
+                <div className="chord-progress-fill" style={{ width: `${chordProgress * 100}%` }} />
+              </div>
+              <div className="beat-pips" aria-hidden>
+                {Array.from({ length: Math.max(1, Math.round(current?.beatLength ?? 4)) }, (_, i) => (
+                  <span
+                    key={i}
+                    className={
+                      beatPulse > 0 && i < beatPulse && (playingSong || countInBeat != null)
+                        ? "lit"
+                        : ""
+                    }
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                className="hear-chord"
+                onClick={() => void previewCurrentChord()}
+                disabled={previewing || playingSong}
+              >
+                ▶ Escuchar acorde
+              </button>
+            </div>
+            <div className="detected">
+              <span className="label">Detectado</span>
+              <span className="big">{detected ?? "—"}</span>
+              <span className="conf">{(confidence * 100).toFixed(0)}%</span>
+            </div>
+          </div>
+          <div className="controls dash-nav">
+            {!listening ? (
+              <button
+                type="button"
+                onClick={() => void startMic()}
+                disabled={playingSong && playMode !== "accompany"}
+              >
+                Micrófono
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="danger"
+                onClick={stopMic}
+                disabled={playMode === "accompany"}
+              >
+                Pausar mic
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setIndex((i) => Math.max(0, i - 1))}
+              disabled={playingSong}
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              onClick={() => setIndex((i) => Math.min(sequence.length - 1, i + 1))}
+              disabled={playingSong}
+            >
+              →
+            </button>
+          </div>
+        </section>
 
-      <Fretboard shape={shape} chord={expected} />
+        <section className="dash-panel dash-rhythm">
+          <RhythmGuide
+            active={playingSong}
+            countingIn={countInBeat != null}
+            countInBeat={countInBeat}
+            beatInChord={Math.max(1, beatPulse)}
+            beatsInChord={beatsInChord}
+            subBeat={subBeat}
+            currentStroke={currentStroke}
+            patternId={patternId}
+            chord={expected}
+            bpm={bpm}
+            onPatternChange={setPatternId}
+          />
+        </section>
 
-      <p className="lyrics">{sequence[index]?.lyrics}</p>
+        <section className="dash-panel dash-staff">
+          <SongStaff
+            sequence={sequence}
+            activeIndex={index}
+            bpm={bpm}
+            title={chart.title}
+            playing={playingSong}
+          />
+        </section>
 
-      <div className="sequence">
-        {sequence.map((c, i) => (
-          <span key={`${c.chord}-${i}`} className={i === index ? "active" : i < index ? "done" : ""}>
-            {c.chord}
-          </span>
-        ))}
-      </div>
-
-      <div className="controls">
-        {!listening ? (
-          <button type="button" onClick={() => void startMic()}>
-            Activar micrófono
-          </button>
-        ) : (
-          <button type="button" className="danger" onClick={stopMic}>
-            Pausar mic
-          </button>
-        )}
-        <button type="button" onClick={() => setIndex((i) => Math.max(0, i - 1))}>
-          Anterior
-        </button>
-        <button
-          type="button"
-          onClick={() => setIndex((i) => Math.min(sequence.length - 1, i + 1))}
-        >
-          Siguiente
-        </button>
+        <section className="dash-panel dash-seq" aria-label="Secuencia temporal de la canción">
+          <div className="timeline-head">
+            <h3>Secuencia</h3>
+            <span className="muted">{bpm} BPM</span>
+          </div>
+          <div className="dash-seq-scroll">
+            {sectionGroups.map((group) => (
+              <div key={`${group.section}-${group.start}`} className="timeline-section">
+                <h4>{group.section}</h4>
+                <div className="sequence timed">
+                  {group.items.map((c, localIdx) => {
+                    const i = group.start + localIdx;
+                    const width = Math.max(3.2, Math.min(9, c.beatLength * 1.35));
+                    return (
+                      <button
+                        type="button"
+                        key={`${c.chord}-${i}`}
+                        className={`seq-chip ${i === index ? "active" : i < index ? "done" : ""} ${playingSong && i === index ? "sounding" : ""}`}
+                        style={{ ["--chip-w" as string]: `${width}rem` }}
+                        onClick={() => !playingSong && setIndex(i)}
+                        disabled={playingSong}
+                        title={`${c.chord}: ${formatBeats(c.beatLength)} (${formatDuration(c.durationMs)}) · compás ${c.bar}`}
+                      >
+                        <strong>{c.chord}</strong>
+                        <span>
+                          {formatBeats(c.beatLength)} · {formatDuration(c.durationMs)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
 
       {levelUp && (
         <div className="modal">
           <div className="modal-card">
+            <MeleAvatar mood="happy" size={80} className="levelup-avatar" />
             <h3>Level up</h3>
             <p>
               Ahora eres <strong>{levelUp.title}</strong> · nivel {levelUp.level}

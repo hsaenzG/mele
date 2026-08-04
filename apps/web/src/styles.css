@@ -16,10 +16,16 @@
   box-sizing: border-box;
 }
 
+html {
+  overflow-x: clip;
+}
+
 html,
 body,
 #root {
   min-height: 100%;
+  width: 100%;
+  max-width: 100%;
 }
 
 body {
@@ -30,20 +36,85 @@ body {
     radial-gradient(1200px 600px at 10% -10%, #3a4d42 0%, transparent 55%),
     radial-gradient(900px 500px at 100% 0%, #4a3b28 0%, transparent 50%),
     linear-gradient(180deg, var(--bg0), #121816 70%);
+  overflow-x: clip;
 }
 
 .shell {
-  max-width: 920px;
+  width: 100%;
+  max-width: 100%;
   margin: 0 auto;
-  padding: 1.5rem 1.25rem 3rem;
+  padding: 1.5rem clamp(0.85rem, 3vw, 2.5rem) 3rem;
+  box-sizing: border-box;
+  overflow-x: clip;
+}
+
+.home {
+  display: grid;
+  gap: 1.5rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  /* Siempre 1 columna: evita recorte en Simple Browser / paneles estrechos */
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.hero-panel,
+.library,
+.suggestions {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+}
+
+/* En pantallas muy anchas: biblioteca + recomendaciones lado a lado */
+@media (min-width: 1400px) {
+  .home {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "hero hero"
+      "library suggestions";
+    align-items: start;
+  }
+
+  .hero-panel {
+    grid-area: hero;
+  }
+
+  .library {
+    grid-area: library;
+  }
+
+  .suggestions {
+    grid-area: suggestions;
+  }
 }
 
 .top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 1rem;
   align-items: end;
   margin-bottom: 1.25rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.brand-block {
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.brand-avatar {
+  flex-shrink: 0;
 }
 
 .eyebrow {
@@ -57,16 +128,186 @@ body {
 .brand {
   margin: 0.15rem 0 0;
   font-family: var(--font-display);
-  font-size: clamp(2.8rem, 8vw, 4.2rem);
+  font-size: clamp(2.2rem, 7vw, 3.6rem);
   line-height: 0.95;
   font-weight: 700;
 }
 
+/* —— Mele avatar —— */
+.mele-avatar {
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+
+.mele-avatar svg {
+  overflow: hidden;
+}
+
+.mele-body-group {
+  transform-origin: 60px 100px;
+  animation: mele-bob 2.8s ease-in-out infinite;
+}
+
+.mele-shadow {
+  transform-origin: 60px 108px;
+  animation: mele-shadow-pulse 2.8s ease-in-out infinite;
+}
+
+.mele-eye {
+  transform-origin: center;
+  animation: mele-blink 4.5s ease-in-out infinite;
+}
+
+.mele-notes {
+  opacity: 0;
+}
+
+.mele-avatar.mood-playing .mele-notes {
+  opacity: 1;
+}
+
+.mele-avatar.mood-playing .mele-notes text:nth-child(1) {
+  animation: mele-note-float 1.1s ease-out infinite;
+}
+
+.mele-avatar.mood-playing .mele-notes text:nth-child(2) {
+  animation: mele-note-float 1.1s ease-out 0.2s infinite;
+}
+
+.mele-avatar.mood-playing .mele-notes text:nth-child(3) {
+  animation: mele-note-float 1.1s ease-out 0.4s infinite;
+}
+
+.mele-avatar.mood-playing .mele-body-group {
+  animation: mele-strum 0.55s ease-in-out infinite;
+}
+
+.mele-avatar.mood-playing .mele-arm {
+  transform-origin: 48px 68px;
+  animation: mele-arm-strum 0.55s ease-in-out infinite;
+}
+
+.mele-avatar.mood-happy .mele-smile {
+  stroke-width: 1.8;
+}
+
+.mele-avatar.mood-happy .mele-body-group {
+  animation: mele-celebrate 0.7s ease-in-out 2;
+}
+
+.mele-chord-tag {
+  font-family: var(--font-display);
+  font-weight: 700;
+  animation: mele-tag-pop 0.35s ease-out;
+}
+
+@keyframes mele-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes mele-shadow-pulse {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scaleX(0.88);
+    opacity: 0.55;
+  }
+}
+
+@keyframes mele-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes mele-note-float {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.7);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-18px) scale(1.1);
+  }
+}
+
+@keyframes mele-strum {
+  0%,
+  100% {
+    transform: rotate(-2deg) translateY(0);
+  }
+  50% {
+    transform: rotate(3deg) translateY(-3px);
+  }
+}
+
+@keyframes mele-arm-strum {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(18deg);
+  }
+}
+
+@keyframes mele-celebrate {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  40% {
+    transform: translateY(-8px) scale(1.06);
+  }
+}
+
+@keyframes mele-tag-pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes chord-ring {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 0 transparent;
+  }
+  40% {
+    box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--accent) 55%, transparent);
+  }
+}
+
 .level-card {
-  min-width: min(280px, 100%);
+  flex: 1 1 12rem;
+  min-width: 0;
+  max-width: 100%;
   background: color-mix(in oklab, var(--bg1) 80%, black);
   border: 1px solid var(--line);
   padding: 0.75rem 0.9rem;
+  box-sizing: border-box;
 }
 
 .level-meta {
@@ -103,9 +344,55 @@ body {
   background: linear-gradient(90deg, #c8893d, var(--accent));
 }
 
-.health {
+.svc-status {
+  list-style: none;
+  margin: 0.65rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.85rem;
+}
+
+.svc-status li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
   color: var(--muted);
-  font-size: 0.85rem;
+}
+
+.svc-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--muted) 35%, transparent);
+}
+
+.svc-status li.on {
+  color: color-mix(in oklab, var(--ok) 75%, var(--ink));
+}
+
+.svc-status li.on .svc-dot {
+  background: var(--ok);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--ok) 45%, transparent);
+}
+
+.svc-status li.off .svc-dot {
+  background: color-mix(in oklab, var(--bad) 70%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--bad) 40%, transparent);
+}
+
+.svc-label {
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.svc-status li.on .svc-label {
+  color: color-mix(in oklab, var(--ok) 65%, var(--muted));
 }
 
 .banner.error {
@@ -113,11 +400,6 @@ body {
   border: 1px solid color-mix(in oklab, var(--bad) 50%, transparent);
   padding: 0.75rem 1rem;
   margin-bottom: 1rem;
-}
-
-.home {
-  display: grid;
-  gap: 1.5rem;
 }
 
 .hero-panel h2,
@@ -133,9 +415,13 @@ body {
 }
 
 .search {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
   margin: 1rem 0 0.5rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 input,
@@ -147,14 +433,23 @@ button {
 input,
 textarea {
   width: 100%;
+  max-width: 100%;
   background: rgba(0, 0, 0, 0.25);
   border: 1px solid var(--line);
   color: var(--ink);
   padding: 0.7rem 0.85rem;
+  box-sizing: border-box;
 }
 
 .search input {
-  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+
+.search button {
+  width: 100%;
+  max-width: 16rem;
+  justify-self: start;
 }
 
 button {
@@ -197,16 +492,25 @@ button.danger {
   margin: 0;
   display: grid;
   gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.library li {
+  min-width: 0;
 }
 
 .library li button {
   width: 100%;
+  max-width: 100%;
   text-align: left;
   background: rgba(0, 0, 0, 0.2);
   color: var(--ink);
   border-color: var(--line);
   display: grid;
   gap: 0.15rem;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
 }
 
 .library li button span {
@@ -218,6 +522,309 @@ button.danger {
 .practice {
   display: grid;
   gap: 1rem;
+  width: 100%;
+}
+
+
+
+.practice.dashboard {
+  gap: 0.85rem;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.dash-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  background: color-mix(in oklab, var(--bg1) 70%, black);
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.dash-toolbar .back {
+  align-self: flex-start;
+}
+
+.dash-title {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  width: 100%;
+}
+
+.dash-title > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.dash-title h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(1.15rem, 4vw, 1.7rem);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.dash-title p {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.dash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  width: 100%;
+}
+
+.dash-actions button {
+  flex: 1 1 9rem;
+  min-width: 0;
+  padding: 0.65rem 0.8rem;
+  font-size: 0.9rem;
+  white-space: normal;
+}
+
+.dash-banner {
+  margin: 0;
+}
+
+/* 1 col por defecto; 2/3 solo con espacio real (evita recorte a la derecha) */
+.dash-grid {
+  display: grid;
+  gap: 0.85rem;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 860px) {
+  .dash-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dash-rhythm {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1200px) {
+  .dash-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .dash-rhythm {
+    grid-column: auto;
+  }
+}
+
+.dash-panel {
+  border: 1px solid var(--line);
+  background: color-mix(in oklab, var(--bg1) 55%, rgba(0, 0, 0, 0.35));
+  padding: 0.85rem;
+  display: grid;
+  gap: 0.65rem;
+  align-content: start;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.dash-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.dash-panel-head h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 1.05rem;
+}
+
+.dash-fret {
+  justify-items: center;
+}
+
+.dash-fret .fretboard {
+  width: min(100%, 280px);
+  max-width: 100%;
+}
+
+.dash-lyrics {
+  margin: 0;
+  width: 100%;
+  text-align: center;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.dash-chords {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.dash-now.ringing .expected {
+  animation: chord-ring 0.9s ease-in-out infinite;
+}
+
+.dash-nav {
+  margin-top: 0.15rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.dash-nav button {
+  flex: 1 1 5rem;
+  min-width: 0;
+}
+
+.dash-rhythm .rhythm-guide {
+  border: none;
+  background: transparent;
+  padding: 0;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.dash-rhythm .pattern-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.dash-rhythm .pattern-picker button {
+  flex: 1 1 8rem;
+  min-width: 0;
+  white-space: normal;
+  text-align: left;
+  font-size: 0.82rem;
+  line-height: 1.25;
+}
+
+.dash-rhythm .beat-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.35rem;
+  width: 100%;
+}
+
+.dash-rhythm .beat-cell {
+  min-width: 0;
+  padding: 0.4rem 0.2rem;
+}
+
+.dash-rhythm .beat-num {
+  font-size: clamp(1.05rem, 2.2vw, 1.5rem);
+}
+
+.dash-rhythm .rhythm-hint,
+.dash-rhythm .rhythm-steps,
+.dash-rhythm .strum-text {
+  overflow-wrap: anywhere;
+}
+
+.dash-staff,
+.dash-seq {
+  /* siempre ocupan el ancho completo del dashboard */
+  grid-column: 1 / -1;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.dash-staff .song-staff {
+  margin: 0;
+  max-width: 100%;
+}
+
+.dash-staff .song-staff-head h3 {
+  font-size: 1.05rem;
+}
+
+.dash-seq-scroll {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-bottom: 0.25rem;
+  max-width: 100%;
+}
+
+.dash-seq .timeline-section {
+  flex: 1 1 16rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.dash-seq .timeline-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.practice.dashboard .big {
+  font-size: clamp(1.6rem, 6vw, 2.8rem);
+}
+
+.fretboard-title {
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 0.35rem;
+}
+
+@media (max-width: 759px) {
+  .shell {
+    padding: 1rem 0.85rem 2.5rem;
+  }
+
+  .search button {
+    max-width: none;
+    width: 100%;
+  }
+
+  .beat-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dash-rhythm .beat-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .strum-callout {
+    flex-direction: column;
+    align-items: flex-start;
+    min-height: 0;
+  }
+
+  .staff-bar {
+    min-width: 0;
+    max-width: none;
+    width: 100%;
+  }
 }
 
 .status-pill {
@@ -244,10 +851,32 @@ button.danger {
   color: var(--listen);
 }
 
+.practice-title-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.practice-title-row h2 {
+  margin: 0 0 0.25rem;
+}
+
+.practice-title-row p {
+  margin: 0;
+  color: var(--muted);
+}
+
 .chord-stage {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
   gap: 1rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.chord-stage.ringing .expected {
+  animation: chord-ring 0.9s ease-in-out infinite;
 }
 
 .expected,
@@ -255,6 +884,557 @@ button.danger {
   border: 1px solid var(--line);
   padding: 1rem;
   background: rgba(0, 0, 0, 0.18);
+}
+
+.hear-chord {
+  display: inline-block;
+  margin-top: 0.75rem;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.85rem;
+  background: transparent;
+  color: var(--accent);
+  border-color: color-mix(in oklab, var(--accent) 45%, transparent);
+}
+
+.hear-chord:disabled {
+  opacity: 0.5;
+}
+
+.tempo-meta {
+  margin: 0.35rem 0 0;
+  color: var(--accent);
+  font-size: 0.9rem;
+}
+
+.count-in {
+  justify-self: start;
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  color: var(--accent);
+}
+
+.count-in span {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2rem;
+  margin-left: 0.35rem;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid color-mix(in oklab, var(--accent) 50%, transparent);
+  animation: mele-tag-pop 0.2s ease-out;
+}
+
+.rhythm-guide {
+  border: 1px solid var(--line);
+  background: color-mix(in oklab, var(--bg1) 70%, black);
+  padding: 1rem 1.1rem 1.15rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.rhythm-guide.live {
+  border-color: color-mix(in oklab, var(--accent) 45%, var(--line));
+}
+
+.rhythm-guide-head h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 1.25rem;
+}
+
+.rhythm-guide-head p {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.pattern-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.pattern-picker button.selected {
+  background: var(--accent);
+  color: #1a140c;
+}
+
+.rhythm-hint {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+
+.rhythm-countin {
+  text-align: center;
+  padding: 0.5rem 0;
+}
+
+.rhythm-countin p {
+  margin: 0;
+}
+
+.rhythm-big-count {
+  font-family: var(--font-display);
+  font-size: clamp(3.5rem, 14vw, 5.5rem);
+  line-height: 1;
+  color: var(--accent);
+  animation: mele-tag-pop 0.18s ease-out;
+}
+
+.strum-callout {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.22);
+  min-height: 5.2rem;
+}
+
+.strum-callout.hit {
+  border-color: color-mix(in oklab, var(--accent) 60%, transparent);
+  background: color-mix(in oklab, var(--accent) 18%, transparent);
+  animation: strum-flash 0.28s ease-out;
+}
+
+.strum-callout.wait {
+  opacity: 0.85;
+}
+
+.strum-arrow {
+  font-size: clamp(2rem, 6vw, 3.4rem);
+  line-height: 1;
+  color: var(--accent);
+  font-weight: 700;
+  min-width: 1.75rem;
+  flex-shrink: 0;
+  text-align: center;
+}
+
+.strum-arrow.soft {
+  color: var(--muted);
+}
+
+.strum-text {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.strum-text small {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.beat-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.beat-cell {
+  border: 1px solid var(--line);
+  padding: 0.55rem 0.35rem;
+  text-align: center;
+  display: grid;
+  gap: 0.2rem;
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.beat-cell.now {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 22%, transparent);
+  transform: translateY(-2px);
+}
+
+.beat-num {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
+.beat-stroke {
+  font-size: 1.35rem;
+  color: var(--muted);
+}
+
+.beat-stroke.play {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.beat-and {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.beat-and.now {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.rhythm-hold {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.rhythm-steps {
+  margin: 0;
+  padding-left: 1.15rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+@keyframes strum-flash {
+  from {
+    transform: scale(0.98);
+    filter: brightness(1.15);
+  }
+  to {
+    transform: scale(1);
+    filter: none;
+  }
+}
+
+.timing-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.85rem;
+  margin-top: 0.55rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.next-chord {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.chord-progress {
+  margin-top: 0.75rem;
+  height: 0.4rem;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.chord-progress-fill {
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #c8893d, var(--accent));
+  transition: width 40ms linear;
+}
+
+.beat-pips {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+}
+
+.beat-pips span {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: transparent;
+}
+
+.beat-pips span.lit {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 25%, transparent);
+}
+
+.timeline {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 0.25rem;
+}
+
+.timeline-head h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 1.15rem;
+}
+
+.timeline-head .muted {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.85rem;
+}
+
+.timeline-section h4 {
+  margin: 0 0 0.45rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.sequence.timed {
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+
+.seq-chip {
+  width: min(var(--chip-w, 4.5rem), 100%);
+  max-width: 100%;
+  min-height: 3.4rem;
+  display: grid;
+  align-content: center;
+  gap: 0.15rem;
+  padding: 0.4rem 0.45rem;
+  text-align: left;
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--ink);
+  border-color: var(--line);
+  font-weight: 400;
+}
+
+.seq-chip strong {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+}
+
+.seq-chip span {
+  color: var(--muted);
+  font-size: 0.68rem;
+  line-height: 1.2;
+  font-weight: 400;
+}
+
+.seq-chip.active {
+  color: #1a140c;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.seq-chip.active span {
+  color: color-mix(in oklab, #1a140c 70%, transparent);
+}
+
+.seq-chip.done {
+  color: var(--ok);
+  border-color: color-mix(in oklab, var(--ok) 50%, transparent);
+}
+
+.seq-chip.sounding {
+  animation: chord-ring 0.6s ease-in-out infinite;
+}
+
+button.guide-song {
+  background: transparent;
+  color: var(--ink);
+  border-color: color-mix(in oklab, var(--ok) 45%, var(--line));
+}
+
+button.play-song {
+  background: color-mix(in oklab, var(--ok) 75%, #1a140c);
+  border-color: color-mix(in oklab, var(--ok) 55%, white);
+  color: #0f1a12;
+}
+
+.accompany-banner {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid color-mix(in oklab, var(--ok) 40%, var(--line));
+  background: color-mix(in oklab, var(--ok) 12%, transparent);
+  color: var(--ink);
+  font-size: 0.92rem;
+}
+
+.song-staff {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.song-staff-head h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 1.25rem;
+}
+
+.staff-scroll {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.25rem), 1fr));
+  gap: 0.65rem;
+  padding: 0.35rem 0 0.5rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.staff-bar {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  padding: 1.5rem 0.7rem 0.55rem 1.7rem;
+  border: 1px solid var(--line);
+  background: color-mix(in oklab, var(--bg1) 55%, #0d1210);
+}
+
+.staff-bar.active {
+  border-color: color-mix(in oklab, var(--accent) 55%, var(--line));
+}
+
+.staff-bar.playing {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 35%, transparent);
+}
+
+.staff-section-tag {
+  position: absolute;
+  top: 0.35rem;
+  left: 0.55rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.staff-clef {
+  position: absolute;
+  left: 0.25rem;
+  top: 1.55rem;
+  font-size: 2rem;
+  line-height: 1;
+  color: color-mix(in oklab, var(--ink) 55%, transparent);
+}
+
+.staff-lines {
+  position: absolute;
+  inset: 1.7rem 0.55rem 2.4rem 1.55rem;
+  display: grid;
+  grid-template-rows: repeat(5, 1fr);
+  pointer-events: none;
+}
+
+.staff-lines span {
+  border-top: 1px solid color-mix(in oklab, var(--ink) 28%, transparent);
+}
+
+.staff-chords {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: 0.25rem;
+  min-height: 4.8rem;
+  align-items: center;
+}
+
+.staff-event {
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  padding: 0.2rem;
+}
+
+.staff-event.now .staff-chord-name {
+  color: #1a140c;
+  background: var(--accent);
+  padding: 0.1rem 0.35rem;
+}
+
+.staff-chord-name {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.staff-note {
+  font-size: 1.35rem;
+  color: var(--ink);
+  line-height: 1;
+  margin-top: 0.35rem;
+}
+
+.staff-beats {
+  font-size: 0.65rem;
+  color: var(--muted);
+}
+
+.staff-lyrics {
+  margin-top: 0.55rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+  min-height: 1.2em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.staff-barline {
+  position: absolute;
+  right: 0.2rem;
+  top: 1.7rem;
+  bottom: 2.4rem;
+  width: 2px;
+  background: color-mix(in oklab, var(--ink) 35%, transparent);
+}
+
+.finale {
+  margin-top: 0.5rem;
+  padding: 1.1rem 1rem;
+  border: 1px solid color-mix(in oklab, var(--accent) 35%, var(--line));
+  background: color-mix(in oklab, var(--accent) 8%, transparent);
+  display: grid;
+  gap: 0.75rem;
+}
+
+.finale-top {
+  margin-top: 0;
+}
+
+.practice-head,
+.finale,
+.timeline,
+.song-staff,
+.controls,
+.accompany-banner {
+  width: 100%;
+}
+
+.finale-head h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 1.2rem;
+}
+
+.finale-head p {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.finale-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+button.accompany-btn {
+  background: color-mix(in oklab, var(--accent) 85%, white);
+  border-color: color-mix(in oklab, var(--accent) 55%, white);
+  color: #1a140c;
+  font-weight: 700;
+}
+
+.finale-note {
+  margin: 0;
+  font-size: 0.85rem;
 }
 
 .label {
@@ -304,6 +1484,11 @@ button.danger {
   border-color: color-mix(in oklab, var(--ok) 50%, transparent);
 }
 
+.sequence span.sounding {
+  animation: chord-ring 0.6s ease-in-out infinite;
+  transform: scale(1.08);
+}
+
 .controls {
   display: flex;
   flex-wrap: wrap;
@@ -312,7 +1497,15 @@ button.danger {
 
 .fretboard {
   width: min(280px, 100%);
-  margin: 0.5rem 0;
+  margin: 0.25rem 0;
+}
+
+.dash-fret .fretboard .grid {
+  grid-template-rows: unset;
+}
+
+.dash-fret .cell {
+  min-height: 2.35rem;
 }
 
 .nut-row,
@@ -360,6 +1553,128 @@ button.danger {
   padding: 1.5rem;
   max-width: 24rem;
   width: 100%;
+  text-align: center;
+}
+
+.levelup-avatar {
+  margin: 0 auto 0.75rem;
+}
+
+.credit {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.85rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.credit p {
+  margin: 0;
+}
+
+.credit-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.65rem;
+  align-items: center;
+}
+
+.credit a {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.credit a:hover,
+.credit a:focus-visible {
+  text-decoration: underline;
+}
+
+.credit-pending {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.suggestions h3,
+.library h3 {
+  font-family: var(--font-display);
+  font-weight: 500;
+}
+
+.suggestion-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.suggestion-list li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.suggestion-list li button {
+  width: 100%;
+  max-width: 100%;
+  text-align: left;
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--ink);
+  border-color: var(--line);
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 400;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-main {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  align-items: baseline;
+}
+
+.suggestion-artist {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.suggestion-why {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.diff-badge {
+  justify-self: start;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.diff-badge.diff-1,
+.diff-badge.diff-2 {
+  color: var(--ok);
+  border-color: color-mix(in oklab, var(--ok) 45%, transparent);
+}
+
+.diff-badge.diff-3 {
+  color: var(--listen);
+  border-color: color-mix(in oklab, var(--listen) 45%, transparent);
+}
+
+.diff-badge.diff-4,
+.diff-badge.diff-5 {
+  color: var(--accent);
+  border-color: color-mix(in oklab, var(--accent) 45%, transparent);
 }
 
 @media (max-width: 640px) {
@@ -367,7 +1682,9 @@ button.danger {
     flex-direction: column;
     align-items: stretch;
   }
-  .chord-stage {
+
+  .chord-stage,
+  .dash-chords {
     grid-template-columns: 1fr;
   }
 }

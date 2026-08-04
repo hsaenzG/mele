@@ -19,7 +19,12 @@ from .models import (
 from .progression import apply_xp, compute_session_xp, update_mastery_from_events
 from .store import Store, parse_simple_chart
 
-DATA_DIR = Path(os.environ.get("MELE_DATA_DIR", Path(__file__).resolve().parents[3] / "data"))
+_data_env = os.environ.get("MELE_DATA_DIR")
+DATA_DIR = (
+    Path(_data_env)
+    if _data_env
+    else Path(__file__).resolve().parents[3] / "data"
+)
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "llama3.1")
 OPENCLAW_GATEWAY_URL = os.environ.get("OPENCLAW_GATEWAY_URL", "http://127.0.0.1:18789")
@@ -40,15 +45,53 @@ app.add_middleware(
 )
 
 
+async def _list_ollama_models(client: httpx.AsyncClient) -> list[str]:
+    r = await client.get(f"{OLLAMA_BASE_URL}/api/tags")
+    r.raise_for_status()
+    models = r.json().get("models") or []
+    names: list[str] = []
+    for m in models:
+        name = m.get("name") or m.get("model")
+        if name:
+            names.append(name)
+    return names
+
+
+async def _resolve_ollama_model(client: httpx.AsyncClient) -> str:
+    """Use OLLAMA_MODEL if installed; otherwise pick a sensible local fallback."""
+    names = await _list_ollama_models(client)
+    if not names:
+        raise RuntimeError(
+            f"No Ollama models installed at {OLLAMA_BASE_URL}. "
+            f"Run: ollama pull {OLLAMA_MODEL}"
+        )
+
+    preferred = OLLAMA_MODEL
+    exact = {n for n in names}
+    # Accept both "llama3.1" and "llama3.1:latest"
+    for n in names:
+        base = n.split(":")[0]
+        if n == preferred or base == preferred or n.startswith(f"{preferred}:"):
+            return n
+
+    # Prefer any llama3.* then first installed model
+    for n in names:
+        if n.startswith("llama3") or n.split(":")[0].startswith("llama3"):
+            return n
+    return names[0]
+
+
 def _seed_fixture() -> None:
     if store.list_songs():
         return
-    # Look for fixtures relative to repo root
+    # Look for fixtures relative to package, Docker image, or repo root
+    here = Path(__file__).resolve()
     candidates = [
-        Path(__file__).resolve().parents[1] / "fixtures" / "somewhere-over-the-rainbow.json",
-        Path(__file__).resolve().parents[3] / "fixtures" / "somewhere-over-the-rainbow.json",
+        here.parents[1] / "fixtures" / "somewhere-over-the-rainbow.json",
         Path("/app/fixtures/somewhere-over-the-rainbow.json"),
     ]
+    if len(here.parents) > 3:
+        candidates.append(here.parents[3] / "fixtures" / "somewhere-over-the-rainbow.json")
     for path in candidates:
         if path.exists():
             chart = SongChart.model_validate_json(path.read_text(encoding="utf-8"))
@@ -65,10 +108,16 @@ def startup() -> None:
 async def health() -> dict:
     ollama_ok = False
     openclaw_ok = False
+    resolved_model = OLLAMA_MODEL
+    available: list[str] = []
     try:
         async with httpx.AsyncClient(timeout=2.0) as client:
-            r = await client.get(f"{OLLAMA_BASE_URL}/api/tags")
-            ollama_ok = r.status_code == 200
+            available = await _list_ollama_models(client)
+            ollama_ok = True
+            try:
+                resolved_model = await _resolve_ollama_model(client)
+            except Exception:
+                resolved_model = OLLAMA_MODEL
     except Exception:
         ollama_ok = False
     try:
@@ -81,7 +130,9 @@ async def health() -> dict:
         "ok": True,
         "ollama": ollama_ok,
         "openclaw": openclaw_ok,
-        "ollama_model": OLLAMA_MODEL,
+        "ollama_model": resolved_model,
+        "ollama_model_configured": OLLAMA_MODEL,
+        "ollama_models": available,
         "data_dir": str(DATA_DIR),
     }
 
@@ -121,8 +172,10 @@ async def search_song(body: SearchRequest) -> SongChart:
             detail={
                 "error": "chart_not_found",
                 "message": (
-                    "No cache hit and OpenClaw/Ollama could not fetch a chart. "
-                    "Import a pasted chart via POST /songs/import, or start OpenClaw + Ollama."
+                    "No hay chart en caché y Ollama no pudo generar uno. "
+                    "Abre una canción de la biblioteca, usa «Pegar chart manual», "
+                    "o asegúrate de tener un modelo Ollama instalado "
+                    f"(configurado: {OLLAMA_MODEL}). Detalle: {exc}"
                 ),
                 "reason": str(exc),
             },
@@ -137,43 +190,228 @@ async def _openclaw_fetch_chart(query: str, artist: str | None) -> SongChart:
     For v0.1 we call Ollama with a strict JSON schema instruction as a local fallback
     path B from the docs (still local, no cloud LLM).
     """
-    # Probe OpenClaw — if it responds we still fall through to Ollama normalize for MVP
-    # until a dedicated skill endpoint is wired.
-    prompt = {
-        "model": OLLAMA_MODEL,
-        "stream": False,
-        "format": "json",
-        "messages": [
-            {
-                "role": "system",
-                "content": (
-                    "Return ONLY JSON for a ukulele SongChart with keys: "
-                    "id,title,artist,instrument,tuning,key,tempo_bpm,time_signature,"
-                    "source_url,warnings,difficulty,difficulty_reasons,chord_vocabulary,"
-                    "sections (name, lines[{lyrics, chords[{chord,start_beat,beat_length}]}]), shapes. "
-                    "Use simple open chords. instrument=ukelele tuning=GCEA. "
-                    "If you do not know the song, still return a plausible beginner progression "
-                    "and set warnings accordingly. Do not wrap in markdown."
-                ),
-            },
-            {
-                "role": "user",
-                "content": json.dumps({"query": query, "artist": artist, "instrument": "ukulele"}),
-            },
-        ],
-    }
     async with httpx.AsyncClient(timeout=120.0) as client:
+        model = await _resolve_ollama_model(client)
+        prompt = {
+            "model": model,
+            "stream": False,
+            "format": "json",
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "Return ONLY JSON for a ukulele SongChart. Required fields:\n"
+                        "id (string slug), title, artist, instrument=\"ukulele\", tuning=\"GCEA\",\n"
+                        "key (string or null), tempo_bpm (integer), time_signature=\"4/4\",\n"
+                        "source_url (string), warnings (string array),\n"
+                        "difficulty (INTEGER 1-5 only, never a word),\n"
+                        "difficulty_reasons (string array),\n"
+                        "chord_vocabulary (array of chord names like C, Am, F, G),\n"
+                        "sections: [{name, lines:[{lyrics, chords:[{chord,start_beat,beat_length}]}]}],\n"
+                        "shapes: OBJECT mapping chord name to {frets:[g,c,e,a], fingers:[...]} "
+                        "e.g. {\"C\":{\"frets\":[0,0,0,3],\"fingers\":[0,0,0,3]}} — never an array.\n"
+                        "IMPORTANT timing: tempo_bpm should match the song; each chord needs "
+                        "realistic beat_length (usually 2 or 4 in 4/4). Order chords as played "
+                        "in the song across Intro/Verse/Chorus sections with lyrics.\n"
+                        "Use simple open chords. If you do not know the song, still return a "
+                        "plausible beginner progression and set warnings accordingly."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": json.dumps(
+                        {"query": query, "artist": artist, "instrument": "ukulele"}
+                    ),
+                },
+            ],
+        }
         r = await client.post(f"{OLLAMA_BASE_URL}/api/chat", json=prompt)
         r.raise_for_status()
         data = r.json()
         content = data.get("message", {}).get("content") or "{}"
         raw = json.loads(content)
-        if "id" not in raw:
-            raw["id"] = f"{query}-{artist or 'unknown'}".lower().replace(" ", "-")[:80]
-        raw.setdefault("warnings", [])
-        raw["warnings"].append("Generated/normalized via local Ollama fallback (OpenClaw skill pending)")
-        raw.setdefault("source_url", "ollama://local-fallback")
-        return SongChart.model_validate(raw).ensure_vocabulary()
+        normalized = _normalize_llm_chart(raw, query, artist, model)
+        return SongChart.model_validate(normalized).ensure_vocabulary()
+
+
+DEFAULT_UKE_SHAPES: dict[str, dict] = {
+    "C": {"frets": [0, 0, 0, 3], "fingers": [0, 0, 0, 3]},
+    "Am": {"frets": [2, 0, 0, 0], "fingers": [2, 0, 0, 0]},
+    "F": {"frets": [2, 0, 1, 0], "fingers": [2, 0, 1, 0]},
+    "G": {"frets": [0, 2, 3, 2], "fingers": [0, 1, 3, 2]},
+    "Em": {"frets": [0, 4, 3, 2], "fingers": [0, 3, 2, 1]},
+    "Dm": {"frets": [2, 2, 1, 0], "fingers": [2, 3, 1, 0]},
+    "A": {"frets": [2, 1, 0, 0], "fingers": [2, 1, 0, 0]},
+    "D": {"frets": [2, 2, 2, 0], "fingers": [1, 2, 3, 0]},
+    "G7": {"frets": [0, 2, 1, 2], "fingers": [0, 2, 1, 3]},
+    "C7": {"frets": [0, 0, 0, 1], "fingers": [0, 0, 0, 1]},
+    "Bm": {"frets": [4, 2, 2, 2], "fingers": [3, 1, 1, 1]},
+}
+
+_DIFFICULTY_WORDS = {
+    "beginner": 1,
+    "easy": 1,
+    "novice": 1,
+    "intermediate": 3,
+    "medium": 3,
+    "advanced": 4,
+    "hard": 4,
+    "expert": 5,
+}
+
+
+def _coerce_difficulty(value: object) -> int:
+    if isinstance(value, bool):
+        return 1
+    if isinstance(value, (int, float)):
+        return max(1, min(5, int(value)))
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in _DIFFICULTY_WORDS:
+            return _DIFFICULTY_WORDS[text]
+        digits = "".join(ch for ch in text if ch.isdigit())
+        if digits:
+            return max(1, min(5, int(digits)))
+    return 1
+
+
+def _collect_chords(raw: dict) -> list[str]:
+    vocab = raw.get("chord_vocabulary")
+    found: list[str] = []
+    if isinstance(vocab, list):
+        for item in vocab:
+            if isinstance(item, str) and item and item not in found:
+                found.append(item)
+    sections = raw.get("sections")
+    if isinstance(sections, list):
+        for section in sections:
+            if not isinstance(section, dict):
+                continue
+            for line in section.get("lines") or []:
+                if not isinstance(line, dict):
+                    continue
+                for event in line.get("chords") or []:
+                    if isinstance(event, dict):
+                        chord = event.get("chord")
+                    elif isinstance(event, str):
+                        chord = event
+                    else:
+                        continue
+                    if isinstance(chord, str) and chord and chord not in found:
+                        found.append(chord)
+    return found or ["C", "Am", "F", "G"]
+
+
+def _normalize_shapes(raw_shapes: object, chords: list[str]) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    if isinstance(raw_shapes, dict):
+        for name, shape in raw_shapes.items():
+            if not isinstance(name, str):
+                continue
+            if isinstance(shape, dict) and isinstance(shape.get("frets"), list):
+                frets = [int(x) for x in shape["frets"][:4]]
+                while len(frets) < 4:
+                    frets.append(0)
+                fingers = shape.get("fingers") or []
+                if not isinstance(fingers, list):
+                    fingers = []
+                out[name] = {
+                    "frets": frets,
+                    "fingers": [int(x) for x in fingers[:4]] or frets,
+                }
+    for chord in chords:
+        if chord not in out:
+            out[chord] = DEFAULT_UKE_SHAPES.get(chord, {"frets": [0, 0, 0, 0], "fingers": []})
+    return out
+
+
+def _normalize_sections(raw: dict, chords: list[str]) -> list[dict]:
+    sections = raw.get("sections")
+    if isinstance(sections, list) and sections:
+        normalized = []
+        for section in sections:
+            if not isinstance(section, dict):
+                continue
+            lines_out = []
+            for line in section.get("lines") or []:
+                if not isinstance(line, dict):
+                    continue
+                events = []
+                beat = 0.0
+                for event in line.get("chords") or []:
+                    if isinstance(event, str):
+                        chord = event
+                        length = 4.0
+                        start = beat
+                    elif isinstance(event, dict) and event.get("chord"):
+                        chord = str(event["chord"])
+                        start = float(event.get("start_beat", beat))
+                        length = float(event.get("beat_length", 4))
+                    else:
+                        continue
+                    events.append(
+                        {"chord": chord, "start_beat": start, "beat_length": length}
+                    )
+                    beat = start + length
+                lines_out.append({"lyrics": str(line.get("lyrics") or ""), "chords": events})
+            if lines_out:
+                normalized.append(
+                    {"name": str(section.get("name") or "Section"), "lines": lines_out}
+                )
+        if normalized:
+            return normalized
+
+    # Minimal fallback progression so practice still works
+    events = [
+        {"chord": chords[i % len(chords)], "start_beat": float(i * 4), "beat_length": 4.0}
+        for i in range(min(8, max(4, len(chords) * 2)))
+    ]
+    return [
+        {
+            "name": "Main",
+            "lines": [{"lyrics": "(generated chart)", "chords": events}],
+        }
+    ]
+
+
+def _normalize_llm_chart(
+    raw: dict, query: str, artist: str | None, model: str
+) -> dict:
+    title = str(raw.get("title") or query).strip() or query
+    art = str(raw.get("artist") or artist or "Unknown").strip() or "Unknown"
+    song_id = str(raw.get("id") or f"{title}-{art}").lower().replace(" ", "-")[:80]
+    chords = _collect_chords(raw)
+    warnings = raw.get("warnings") if isinstance(raw.get("warnings"), list) else []
+    warnings = [str(w) for w in warnings]
+    warnings.append(f"Generated/normalized via local Ollama ({model}; OpenClaw skill pending)")
+
+    tempo = raw.get("tempo_bpm", 60)
+    try:
+        tempo_bpm = int(tempo) if tempo is not None else 60
+    except (TypeError, ValueError):
+        tempo_bpm = 60
+
+    reasons = raw.get("difficulty_reasons")
+    if not isinstance(reasons, list):
+        reasons = [f"{len(chords)} chords"]
+
+    return {
+        "id": song_id,
+        "title": title,
+        "artist": art,
+        "instrument": "ukulele",
+        "tuning": "GCEA",
+        "key": raw.get("key") if isinstance(raw.get("key"), (str, type(None))) else None,
+        "tempo_bpm": tempo_bpm,
+        "time_signature": str(raw.get("time_signature") or "4/4"),
+        "source_url": str(raw.get("source_url") or "ollama://local-fallback"),
+        "warnings": warnings,
+        "difficulty": _coerce_difficulty(raw.get("difficulty")),
+        "difficulty_reasons": [str(r) for r in reasons],
+        "chord_vocabulary": chords,
+        "sections": _normalize_sections(raw, chords),
+        "shapes": _normalize_shapes(raw.get("shapes"), chords),
+    }
 
 
 @app.get("/learner", response_model=LearnerProfile)

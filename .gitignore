@@ -1,21 +1,46 @@
+# OS / editor
 .DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Env / secrets
 .env
-.env.local
-*.pyc
+.env.*
+!.env.example
+
+# Logs / debug
+*.log
+apps/web/.layout-debug/
+
+# Python
 __pycache__/
+*.py[cod]
+*$py.class
 .venv/
 venv/
-node_modules/
-dist/
-build/
-data/
-*.sqlite
+*.egg-info/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-apps/web/dist/
+.coverage
+htmlcov/
+
+# Node / frontend
+node_modules/
+dist/
+build/
 coverage/
-.idea/
-.vscode/
-*.log
-apps/api/.venv/
+*.tsbuildinfo
+apps/web/dist/
+
+# Runtime data (charts cache + SQLite)
+data/
+*.sqlite
+*.sqlite3
+*.db
+
+# Docker
+*.pid
