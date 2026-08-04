@@ -67,6 +67,8 @@ fixtures/               SongChart JSON de ejemplo
 docker-compose.yml
 ```
 
+Repo: https://github.com/hsaenzG/mele
+
 ## Licencia
 
 Personal / MIT para el código. Los charts de acordes que importes son tu responsabilidad; Mele guarda `source_url` para atribución.
