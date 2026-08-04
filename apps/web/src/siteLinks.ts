@@ -1,5 +1,5 @@
 /** Public project links — update ARTICLE_URL when the write-up is published. */
-export const REPO_URL = "https://github.com/hazelsaenzhsaenz/mele";
+export const REPO_URL = "https://github.com/hsaenzG/mele";
 
 /** Technical article URL. Leave empty until published; footer shows a placeholder. */
 export const ARTICLE_URL = "";
