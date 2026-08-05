@@ -91,6 +91,92 @@ export const UKE_SONG_SUGGESTIONS: SongSuggestion[] = [
   },
 ];
 
+/** Curated electric-guitar songs — open chords / power grooves for practice. */
+export const GUITAR_SONG_SUGGESTIONS: SongSuggestion[] = [
+  {
+    title: "Horse With No Name",
+    artist: "America",
+    difficulty: 1,
+    why: "Em D6add9/F# — dos formas y mucho espacio",
+  },
+  {
+    title: "Knockin' on Heaven's Door",
+    artist: "Bob Dylan / Guns N' Roses",
+    difficulty: 1,
+    why: "G D Am C — abiertos clásicos de rock",
+  },
+  {
+    title: "Wonderwall",
+    artist: "Oasis",
+    difficulty: 2,
+    why: "Em7 G Dsus4 A7sus4 — groove de strums",
+  },
+  {
+    title: "Zombie",
+    artist: "The Cranberries",
+    difficulty: 2,
+    why: "Em C G D — power-friendly y coral",
+  },
+  {
+    title: "Smoke on the Water",
+    artist: "Deep Purple",
+    difficulty: 2,
+    why: "Riff en power chords · ideal eléctrica",
+  },
+  {
+    title: "Come As You Are",
+    artist: "Nirvana",
+    difficulty: 2,
+    why: "Riff en E menor · afinación estándar",
+  },
+  {
+    title: "Sweet Child O' Mine",
+    artist: "Guns N' Roses",
+    difficulty: 3,
+    why: "Intro icónico + D C G A en el verso",
+  },
+  {
+    title: "Nothing Else Matters",
+    artist: "Metallica",
+    difficulty: 3,
+    why: "Arpegios Em D C — limpio y expresivo",
+  },
+  {
+    title: "Under the Bridge",
+    artist: "Red Hot Chili Peppers",
+    difficulty: 3,
+    why: "Cambios limpios y voicings abiertos",
+  },
+  {
+    title: "Hotel California",
+    artist: "Eagles",
+    difficulty: 4,
+    why: "Progresión larga · buen reto de cambios",
+  },
+  {
+    title: "Stairway to Heaven",
+    artist: "Led Zeppelin",
+    difficulty: 4,
+    why: "Arpegios + dinámica de eléctrica limpia/disto",
+  },
+  {
+    title: "Eruption",
+    artist: "Van Halen",
+    difficulty: 5,
+    why: "Técnica avanzada · solo para retarte",
+  },
+];
+
+export function suggestionsForInstrument(
+  instrument: string | null | undefined,
+): SongSuggestion[] {
+  const id = (instrument || "ukulele").toLowerCase().replace(/[\s-]+/g, "_");
+  if (id === "electric_guitar" || id.includes("guitar")) {
+    return GUITAR_SONG_SUGGESTIONS;
+  }
+  return UKE_SONG_SUGGESTIONS;
+}
+
 export function difficultyLabel(level: number): string {
   if (level <= 1) return "Principiante";
   if (level === 2) return "Fácil";

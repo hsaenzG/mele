@@ -138,7 +138,12 @@ export function ChartReviewView({ chart: initial, onBack, onConfirmed }: Props) 
               const shape = chart.shapes[chord] ?? { frets: [0, 0, 0, 0], fingers: [] };
               return (
                 <div key={chord} className="review-shape-card">
-                  <Fretboard chord={chord} shape={shape} size="100%" />
+                  <Fretboard
+                    chord={chord}
+                    shape={shape}
+                    size="100%"
+                    instrument={chart.instrument}
+                  />
                 </div>
               );
             })}

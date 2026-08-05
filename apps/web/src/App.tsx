@@ -10,9 +10,16 @@ import {
 import { api, type Learner, type PracticeEvent, type SongChart, type SongSummary } from "./api";
 import { ChartReviewView } from "./ChartReview";
 import { Fretboard } from "./Fretboard";
+import {
+  INSTRUMENT_LIST,
+  instrumentLabel,
+  normalizeInstrument,
+  type InstrumentId,
+} from "./instruments";
 import { MeleAvatar } from "./MeleAvatar";
 import { RhythmGuide } from "./RhythmGuide";
 import { SongStaff } from "./SongStaff";
+import { TunerView } from "./Tuner";
 import {
   eighthIndexInBar,
   STRUM_PATTERNS,
@@ -24,7 +31,7 @@ import {
   difficultyLabel,
   hasArticleLink,
   REPO_URL,
-  UKE_SONG_SUGGESTIONS,
+  suggestionsForInstrument,
 } from "./siteLinks";
 import {
   flattenTimedChords,
@@ -34,7 +41,7 @@ import {
 } from "./songTiming";
 import { playChordAndWait, playTimedSequence, type PlayHandle } from "./ukeAudio";
 
-type View = "home" | "review" | "practice";
+type View = "home" | "review" | "practice" | "tuner";
 type SongPlayMode = "guide" | "demo" | "accompany";
 
 function goAfterChart(
@@ -59,6 +66,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [chart, setChart] = useState<SongChart | null>(null);
   const [health, setHealth] = useState<{ ollama: boolean; openclaw: boolean } | null>(null);
+  const [instrument, setInstrument] = useState<InstrumentId>("ukulele");
 
   const refresh = useCallback(async () => {
     const [s, l, h] = await Promise.all([api.songs(), api.learner(), api.health()]);
@@ -112,13 +120,18 @@ export default function App() {
     return Math.min(1, Math.max(0, (learner.xp - prev) / (next - prev)));
   }, [learner]);
 
+  const librarySongs = useMemo(
+    () => songs.filter((s) => normalizeInstrument(s.instrument) === instrument),
+    [songs, instrument],
+  );
+
   async function onSearch(e: React.FormEvent) {
     e.preventDefault();
     if (!query.trim()) return;
     setBusy(true);
     setError(null);
     try {
-      const result = await api.search(query.trim());
+      const result = await api.search(query.trim(), undefined, instrument);
       await refresh();
       goAfterChart(result, setChart, setView);
     } catch (err) {
@@ -137,6 +150,7 @@ export default function App() {
         title: importTitle || "Untitled",
         artist: importArtist || "Unknown",
         text: importText,
+        instrument,
       });
       setImportOpen(false);
       await refresh();
@@ -168,7 +182,7 @@ export default function App() {
           <div className="brand-row">
             <MeleAvatar mood="idle" size={72} className="brand-avatar" />
             <div>
-              <p className="eyebrow">Local ukulele coach</p>
+              <p className="eyebrow">Local music coach</p>
               <h1 className="brand">Mele</h1>
             </div>
           </div>
@@ -216,9 +230,27 @@ export default function App() {
           <section className="hero-panel">
             <h2>Busca una canción y toca con feedback en vivo</h2>
             <p>
-              Los charts viven en tu máquina. La detección de acordes corre en el navegador. El nivel
-              sube cuando tu mano acierta.
+              Elige el instrumento, genera o importa un chart, valida la partitura y practica con
+              el micrófono. También puedes afinar antes de tocar.
             </p>
+
+            <div className="instrument-picker" role="group" aria-label="Instrumento">
+              {INSTRUMENT_LIST.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={item.id === instrument ? "selected" : "linkish"}
+                  onClick={() => setInstrument(item.id)}
+                >
+                  {item.label}
+                  <span className="muted"> · {item.tuning}</span>
+                </button>
+              ))}
+              <button type="button" className="linkish tuner-launch" onClick={() => setView("tuner")}>
+                Afinador
+              </button>
+            </div>
+
             <form className="search" onSubmit={onSearch}>
               <input
                 value={query}
@@ -258,12 +290,15 @@ export default function App() {
           </section>
 
           <section className="library">
-            <h3>Biblioteca local</h3>
-            {songs.length === 0 ? (
-              <p className="muted">Aún no hay canciones. Importa o busca una.</p>
+            <h3>Biblioteca local · {instrumentLabel(instrument)}</h3>
+            {librarySongs.length === 0 ? (
+              <p className="muted">
+                Aún no hay canciones de {instrumentLabel(instrument).toLowerCase()}. Busca o importa
+                una con este instrumento.
+              </p>
             ) : (
               <ul>
-                {songs.map((s) => (
+                {librarySongs.map((s) => (
                   <li key={s.id}>
                     <button type="button" onClick={() => openSong(s.id)}>
                       <strong>{s.title}</strong>
@@ -277,14 +312,18 @@ export default function App() {
             )}
           </section>
 
-          <section className="suggestions" aria-label="Canciones recomendadas de ukelele">
-            <h3>Recomendadas para buscar</h3>
+          <section
+            className="suggestions"
+            aria-label={`Canciones recomendadas de ${instrumentLabel(instrument)}`}
+          >
+            <h3>Recomendadas para {instrumentLabel(instrument).toLowerCase()}</h3>
             <p className="muted">
-              Toca una sugerencia para rellenar la búsqueda. La dificultad es orientativa (1–5).
+              Toca una sugerencia para rellenar la búsqueda. La lista cambia según el instrumento
+              seleccionado.
             </p>
             <ul className="suggestion-list">
-              {UKE_SONG_SUGGESTIONS.map((s) => (
-                <li key={`${s.title}-${s.artist}`}>
+              {suggestionsForInstrument(instrument).map((s) => (
+                <li key={`${instrument}-${s.title}-${s.artist}`}>
                   <button
                     type="button"
                     onClick={() => {
@@ -307,6 +346,10 @@ export default function App() {
             </ul>
           </section>
         </main>
+      )}
+
+      {view === "tuner" && (
+        <TunerView initialInstrument={instrument} onBack={() => setView("home")} />
       )}
 
       {view === "review" && chart && (
@@ -412,7 +455,12 @@ function PracticeView({
   const vocabRef = useRef(chart.chord_vocabulary);
   vocabRef.current = chart.chord_vocabulary;
   const shape =
-    chart.shapes?.[expected] ?? DEFAULT_SHAPES[expected] ?? { frets: [0, 0, 0, 0], fingers: [] };
+    chart.shapes?.[expected] ??
+    DEFAULT_SHAPES[expected] ??
+    {
+      frets: chart.instrument === "electric_guitar" ? [0, 0, 0, 0, 0, 0] : [0, 0, 0, 0],
+      fingers: [],
+    };
 
   useEffect(() => {
     api.startSession(chart.id, true).then((r) => setSessionId(r.session_id));
@@ -715,7 +763,12 @@ function PracticeView({
             <h3>Posición</h3>
             <span className="muted">{current ? `${current.section} · compás ${current.bar}` : ""}</span>
           </div>
-          <Fretboard shape={shape} chord={expected} size="100%" />
+          <Fretboard
+            shape={shape}
+            chord={expected}
+            size="100%"
+            instrument={chart.instrument}
+          />
           <p className="lyrics dash-lyrics">{current?.lyrics || " "}</p>
         </section>
 

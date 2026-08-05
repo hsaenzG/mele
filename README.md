@@ -1,8 +1,8 @@
 # Mele
 
-Coach de ukelele **local-first** en el navegador.
+Coach musical **local-first** en el navegador (ukelele y guitarra eléctrica).
 
-Busca o importa una canción → mira los acordes → toca con feedback del micrófono (✓/✗) → sube de nivel con la práctica.
+Busca o importa una canción → valida la partitura → mira los acordes → afina si hace falta → toca con feedback del micrófono (✓/✗) → sube de nivel con la práctica.
 
 ## Stack
 

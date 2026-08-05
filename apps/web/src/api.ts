@@ -7,6 +7,7 @@ export type SongSummary = {
   key?: string | null;
   difficulty: number;
   source_url?: string | null;
+  instrument?: string;
 };
 
 export type ChordShape = { frets: number[]; fingers: number[] };
@@ -15,6 +16,8 @@ export type SongChart = {
   id: string;
   title: string;
   artist: string;
+  instrument?: string;
+  tuning?: string;
   key?: string | null;
   tempo_bpm?: number | null;
   time_signature?: string;
@@ -88,12 +91,16 @@ export const api = {
   health: () => req<{ ok: boolean; ollama: boolean; openclaw: boolean }>("/health"),
   songs: () => req<SongSummary[]>("/songs"),
   song: (id: string) => req<SongChart>(`/songs/${id}`),
-  importSong: (body: { title: string; artist: string; text: string }) =>
-    req<SongChart>("/songs/import", { method: "POST", body: JSON.stringify(body) }),
-  search: (query: string, artist?: string) =>
+  importSong: (body: {
+    title: string;
+    artist: string;
+    text: string;
+    instrument?: string;
+  }) => req<SongChart>("/songs/import", { method: "POST", body: JSON.stringify(body) }),
+  search: (query: string, artist?: string, instrument?: string) =>
     req<SongChart>("/songs/search", {
       method: "POST",
-      body: JSON.stringify({ query, artist }),
+      body: JSON.stringify({ query, artist, instrument: instrument ?? "ukulele" }),
     }),
   validateSong: (id: string, useLlm = true) =>
     req<ChartValidationResult>(`/songs/${id}/validate?use_llm=${useLlm ? "true" : "false"}`, {

@@ -156,9 +156,31 @@ class Store:
     def list_songs(self) -> list[SongSummary]:
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT id, title, artist, key, difficulty, source_url, fetched_at FROM songs ORDER BY title"
+                "SELECT id, title, artist, key, difficulty, source_url, fetched_at, path FROM songs ORDER BY title"
             ).fetchall()
-        return [SongSummary(**dict(r)) for r in rows]
+        out: list[SongSummary] = []
+        for r in rows:
+            instrument = "ukulele"
+            path = Path(r["path"])
+            if path.exists():
+                try:
+                    chart = SongChart.model_validate_json(path.read_text(encoding="utf-8"))
+                    instrument = chart.instrument or "ukulele"
+                except Exception:
+                    pass
+            out.append(
+                SongSummary(
+                    id=r["id"],
+                    title=r["title"],
+                    artist=r["artist"],
+                    key=r["key"],
+                    difficulty=r["difficulty"],
+                    source_url=r["source_url"],
+                    fetched_at=r["fetched_at"],
+                    instrument=instrument,
+                )
+            )
+        return out
 
     def get_song(self, song_id: str) -> SongChart | None:
         with self._connect() as conn:
@@ -172,7 +194,9 @@ class Store:
             return None
         return SongChart.model_validate_json(path.read_text(encoding="utf-8"))
 
-    def find_song(self, query: str, artist: str | None = None) -> SongChart | None:
+    def find_song(
+        self, query: str, artist: str | None = None, instrument: str | None = None
+    ) -> SongChart | None:
         q = query.strip().lower()
         with self._connect() as conn:
             rows = conn.execute("SELECT id, title, artist, path FROM songs").fetchall()
@@ -184,7 +208,10 @@ class Store:
                     continue
                 path = Path(row["path"])
                 if path.exists():
-                    return SongChart.model_validate_json(path.read_text(encoding="utf-8"))
+                    chart = SongChart.model_validate_json(path.read_text(encoding="utf-8"))
+                    if instrument and (chart.instrument or "ukulele") != instrument:
+                        continue
+                    return chart
         return None
 
     def create_session(self, song_id: str, ranked: bool = True) -> str:
@@ -215,14 +242,24 @@ class Store:
             )
 
 
-def slugify(title: str, artist: str) -> str:
-    base = f"{title}-{artist}".lower()
+def slugify(title: str, artist: str, instrument: str = "ukulele") -> str:
+    base = f"{title}-{artist}-{instrument}".lower()
     base = re.sub(r"[^a-z0-9]+", "-", base).strip("-")
     return base[:80] or "song"
 
 
-def parse_simple_chart(title: str, artist: str, text: str, source_url: str | None) -> SongChart:
+def parse_simple_chart(
+    title: str,
+    artist: str,
+    text: str,
+    source_url: str | None,
+    instrument: str = "ukulele",
+) -> SongChart:
     """Parse a simple pasted chart: lines of chords like C  Am  F  G and lyric lines."""
+    from .instruments import default_shapes_for, instrument_meta, normalize_instrument
+
+    inst = normalize_instrument(instrument)
+    meta = instrument_meta(inst)
     lines = [ln.rstrip() for ln in text.splitlines() if ln.strip()]
     chord_token = re.compile(r"^[A-G](?:#|b)?(?:maj7|m7|sus2|sus4|dim|aug|add9|m|7)?$")
     chart_lines = []
@@ -254,15 +291,20 @@ def parse_simple_chart(title: str, artist: str, text: str, source_url: str | Non
     elif len(vocab) >= 5:
         difficulty = 2
 
+    defaults = default_shapes_for(inst)
+    shapes = {c: defaults.get(c, {"frets": [0] * meta["string_count"], "fingers": []}) for c in vocab}
+
     return SongChart(
-        id=slugify(title, artist),
+        id=slugify(title, artist, inst),
         title=title,
         artist=artist,
+        instrument=inst,
+        tuning=meta["tuning"],
         source_url=source_url,
         difficulty=difficulty,
         difficulty_reasons=[f"{len(vocab)} chords"],
         chord_vocabulary=vocab,
         sections=[{"name": "Main", "lines": chart_lines}],
-        shapes={},
+        shapes=shapes,
         warnings=["Imported from pasted text"],
     )

@@ -94,11 +94,13 @@ class SongSummary(BaseModel):
     difficulty: int = 1
     source_url: str | None = None
     fetched_at: str | None = None
+    instrument: str = "ukulele"
 
 
 class SearchRequest(BaseModel):
     query: str
     artist: str | None = None
+    instrument: str = "ukulele"
 
 
 class ImportRequest(BaseModel):
@@ -106,6 +108,7 @@ class ImportRequest(BaseModel):
     artist: str = "Unknown"
     text: str
     source_url: str | None = "manual://paste"
+    instrument: str = "ukulele"
 
 
 class PracticeEvent(BaseModel):

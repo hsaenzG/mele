@@ -20,6 +20,7 @@ from .models import (
     ValidationIssue,
     utc_now,
 )
+from .instruments import default_shapes_for, instrument_meta, normalize_instrument
 from .progression import apply_xp, compute_session_xp, update_mastery_from_events
 from .store import Store, parse_simple_chart
 from .validate import build_validation_result
@@ -157,20 +158,27 @@ def get_song(song_id: str) -> SongChart:
 
 @app.post("/songs/import", response_model=SongChart)
 def import_song(body: ImportRequest) -> SongChart:
-    chart = parse_simple_chart(body.title, body.artist, body.text, body.source_url)
+    chart = parse_simple_chart(
+        body.title,
+        body.artist,
+        body.text,
+        body.source_url,
+        instrument=body.instrument,
+    )
     chart = chart.model_copy(update={"chart_confirmed": False, "chart_confirmed_at": None})
     return store.save_song(chart)
 
 
 @app.post("/songs/search", response_model=SongChart)
 async def search_song(body: SearchRequest) -> SongChart:
-    cached = store.find_song(body.query, body.artist)
+    instrument = normalize_instrument(body.instrument)
+    cached = store.find_song(body.query, body.artist, instrument=instrument)
     if cached:
         return cached
 
     # Try OpenClaw skill bridge (best-effort). If unavailable, clear error.
     try:
-        chart = await _openclaw_fetch_chart(body.query, body.artist)
+        chart = await _openclaw_fetch_chart(body.query, body.artist, instrument)
         chart = chart.model_copy(update={"chart_confirmed": False, "chart_confirmed_at": None})
         return store.save_song(chart)
     except Exception as exc:
@@ -340,14 +348,31 @@ async def _llm_review_chart(chart: SongChart) -> tuple[list[str], list[Validatio
     return notes, issues
 
 
-async def _openclaw_fetch_chart(query: str, artist: str | None) -> SongChart:
+async def _openclaw_fetch_chart(
+    query: str, artist: str | None, instrument: str = "ukulele"
+) -> SongChart:
     """
-    Best-effort: ask Ollama directly to invent a *placeholder* structured chart
-    only when we cannot reach a real OpenClaw skill. Prefer OpenClaw HTTP if present.
+    Best-effort: ask Ollama for a structured SongChart for ukulele or electric guitar.
+    """
+    inst = normalize_instrument(instrument)
+    meta = instrument_meta(inst)
+    n = meta["string_count"]
+    if inst == "electric_guitar":
+        shape_help = (
+            f"shapes: OBJECT mapping chord → {{frets:[E,A,D,G,B,e] ({n} ints), fingers:[...]}}. "
+            "Use -1 for muted strings. Example C: "
+            '{"C":{"frets":[-1,3,2,0,1,0],"fingers":[0,3,2,0,1,0]}}. Never an array.\n'
+            "Use common open/barre guitar shapes for electric guitar in standard tuning."
+        )
+        inst_line = f'instrument="electric_guitar", tuning="EADGBE",'
+    else:
+        shape_help = (
+            f"shapes: OBJECT mapping chord → {{frets:[G,C,E,A] ({n} ints), fingers:[...]}}. "
+            'Example C: {"C":{"frets":[0,0,0,3],"fingers":[0,0,0,3]}}. Never an array.\n'
+            "Use simple open ukulele chords."
+        )
+        inst_line = f'instrument="ukulele", tuning="GCEA",'
 
-    For v0.1 we call Ollama with a strict JSON schema instruction as a local fallback
-    path B from the docs (still local, no cloud LLM).
-    """
     async with httpx.AsyncClient(timeout=120.0) as client:
         model = await _resolve_ollama_model(client)
         prompt = {
@@ -358,27 +383,31 @@ async def _openclaw_fetch_chart(query: str, artist: str | None) -> SongChart:
                 {
                     "role": "system",
                     "content": (
-                        "Return ONLY JSON for a ukulele SongChart. Required fields:\n"
-                        "id (string slug), title, artist, instrument=\"ukulele\", tuning=\"GCEA\",\n"
+                        f"Return ONLY JSON for a {meta['label']} SongChart. Required fields:\n"
+                        f"id (string slug), title, artist, {inst_line}\n"
                         "key (string or null), tempo_bpm (integer), time_signature=\"4/4\",\n"
                         "source_url (string), warnings (string array),\n"
                         "difficulty (INTEGER 1-5 only, never a word),\n"
                         "difficulty_reasons (string array),\n"
                         "chord_vocabulary (array of chord names like C, Am, F, G),\n"
                         "sections: [{name, lines:[{lyrics, chords:[{chord,start_beat,beat_length}]}]}],\n"
-                        "shapes: OBJECT mapping chord name to {frets:[g,c,e,a], fingers:[...]} "
-                        "e.g. {\"C\":{\"frets\":[0,0,0,3],\"fingers\":[0,0,0,3]}} — never an array.\n"
+                        f"{shape_help}\n"
                         "IMPORTANT timing: tempo_bpm should match the song; each chord needs "
                         "realistic beat_length (usually 2 or 4 in 4/4). Order chords as played "
                         "in the song across Intro/Verse/Chorus sections with lyrics.\n"
-                        "Use simple open chords. If you do not know the song, still return a "
-                        "plausible beginner progression and set warnings accordingly."
+                        "If you do not know the song, still return a plausible beginner "
+                        "progression and set warnings accordingly."
                     ),
                 },
                 {
                     "role": "user",
                     "content": json.dumps(
-                        {"query": query, "artist": artist, "instrument": "ukulele"}
+                        {
+                            "query": query,
+                            "artist": artist,
+                            "instrument": inst,
+                            "tuning": meta["tuning"],
+                        }
                     ),
                 },
             ],
@@ -388,23 +417,9 @@ async def _openclaw_fetch_chart(query: str, artist: str | None) -> SongChart:
         data = r.json()
         content = data.get("message", {}).get("content") or "{}"
         raw = json.loads(content)
-        normalized = _normalize_llm_chart(raw, query, artist, model)
+        normalized = _normalize_llm_chart(raw, query, artist, model, inst)
         return SongChart.model_validate(normalized).ensure_vocabulary()
 
-
-DEFAULT_UKE_SHAPES: dict[str, dict] = {
-    "C": {"frets": [0, 0, 0, 3], "fingers": [0, 0, 0, 3]},
-    "Am": {"frets": [2, 0, 0, 0], "fingers": [2, 0, 0, 0]},
-    "F": {"frets": [2, 0, 1, 0], "fingers": [2, 0, 1, 0]},
-    "G": {"frets": [0, 2, 3, 2], "fingers": [0, 1, 3, 2]},
-    "Em": {"frets": [0, 4, 3, 2], "fingers": [0, 3, 2, 1]},
-    "Dm": {"frets": [2, 2, 1, 0], "fingers": [2, 3, 1, 0]},
-    "A": {"frets": [2, 1, 0, 0], "fingers": [2, 1, 0, 0]},
-    "D": {"frets": [2, 2, 2, 0], "fingers": [1, 2, 3, 0]},
-    "G7": {"frets": [0, 2, 1, 2], "fingers": [0, 2, 1, 3]},
-    "C7": {"frets": [0, 0, 0, 1], "fingers": [0, 0, 0, 1]},
-    "Bm": {"frets": [4, 2, 2, 2], "fingers": [3, 1, 1, 1]},
-}
 
 _DIFFICULTY_WORDS = {
     "beginner": 1,
@@ -460,26 +475,33 @@ def _collect_chords(raw: dict) -> list[str]:
     return found or ["C", "Am", "F", "G"]
 
 
-def _normalize_shapes(raw_shapes: object, chords: list[str]) -> dict[str, dict]:
+def _normalize_shapes(
+    raw_shapes: object, chords: list[str], instrument: str = "ukulele"
+) -> dict[str, dict]:
+    meta = instrument_meta(instrument)
+    n = meta["string_count"]
+    defaults = default_shapes_for(instrument)
     out: dict[str, dict] = {}
     if isinstance(raw_shapes, dict):
         for name, shape in raw_shapes.items():
             if not isinstance(name, str):
                 continue
             if isinstance(shape, dict) and isinstance(shape.get("frets"), list):
-                frets = [int(x) for x in shape["frets"][:4]]
-                while len(frets) < 4:
+                frets = [int(x) for x in shape["frets"][:n]]
+                while len(frets) < n:
                     frets.append(0)
                 fingers = shape.get("fingers") or []
                 if not isinstance(fingers, list):
                     fingers = []
                 out[name] = {
                     "frets": frets,
-                    "fingers": [int(x) for x in fingers[:4]] or frets,
+                    "fingers": [int(x) for x in fingers[:n]] or frets,
                 }
     for chord in chords:
         if chord not in out:
-            out[chord] = DEFAULT_UKE_SHAPES.get(chord, {"frets": [0, 0, 0, 0], "fingers": []})
+            out[chord] = defaults.get(
+                chord, {"frets": [0] * n, "fingers": []}
+            )
     return out
 
 
@@ -533,15 +555,28 @@ def _normalize_sections(raw: dict, chords: list[str]) -> list[dict]:
 
 
 def _normalize_llm_chart(
-    raw: dict, query: str, artist: str | None, model: str
+    raw: dict,
+    query: str,
+    artist: str | None,
+    model: str,
+    instrument: str = "ukulele",
 ) -> dict:
+    import re
+
+    inst = normalize_instrument(instrument or raw.get("instrument"))
+    meta = instrument_meta(inst)
     title = str(raw.get("title") or query).strip() or query
     art = str(raw.get("artist") or artist or "Unknown").strip() or "Unknown"
-    song_id = str(raw.get("id") or f"{title}-{art}").lower().replace(" ", "-")[:80]
+    raw_id = str(raw.get("id") or f"{title}-{art}-{inst}").lower().replace(" ", "-")
+    if inst.replace("_", "-") not in raw_id and inst not in raw_id:
+        raw_id = f"{raw_id}-{inst}"
+    song_id = re.sub(r"[^a-z0-9\-]+", "-", raw_id).strip("-")[:80]
     chords = _collect_chords(raw)
     warnings = raw.get("warnings") if isinstance(raw.get("warnings"), list) else []
     warnings = [str(w) for w in warnings]
-    warnings.append(f"Generated/normalized via local Ollama ({model}; OpenClaw skill pending)")
+    warnings.append(
+        f"Generated/normalized via local Ollama ({model}; {meta['label']}; OpenClaw skill pending)"
+    )
 
     tempo = raw.get("tempo_bpm", 60)
     try:
@@ -557,8 +592,8 @@ def _normalize_llm_chart(
         "id": song_id,
         "title": title,
         "artist": art,
-        "instrument": "ukulele",
-        "tuning": "GCEA",
+        "instrument": inst,
+        "tuning": meta["tuning"],
         "key": raw.get("key") if isinstance(raw.get("key"), (str, type(None))) else None,
         "tempo_bpm": tempo_bpm,
         "time_signature": str(raw.get("time_signature") or "4/4"),
@@ -568,7 +603,7 @@ def _normalize_llm_chart(
         "difficulty_reasons": [str(r) for r in reasons],
         "chord_vocabulary": chords,
         "sections": _normalize_sections(raw, chords),
-        "shapes": _normalize_shapes(raw.get("shapes"), chords),
+        "shapes": _normalize_shapes(raw.get("shapes"), chords, inst),
     }
 
 

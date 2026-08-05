@@ -14,7 +14,7 @@ _CHORD_RE = re.compile(
 )
 
 # Common open GCEA shapes used as reference (frets G-C-E-A)
-KNOWN_SHAPES: dict[str, list[int]] = {
+KNOWN_UKE_SHAPES: dict[str, list[int]] = {
     "C": [0, 0, 0, 3],
     "Am": [2, 0, 0, 0],
     "F": [2, 0, 1, 0],
@@ -29,6 +29,21 @@ KNOWN_SHAPES: dict[str, list[int]] = {
     "E7": [1, 2, 0, 2],
     "A7": [0, 1, 0, 0],
     "B7": [2, 3, 2, 2],
+}
+
+KNOWN_GUITAR_SHAPES: dict[str, list[int]] = {
+    "C": [-1, 3, 2, 0, 1, 0],
+    "Am": [-1, 0, 2, 2, 1, 0],
+    "F": [1, 3, 3, 2, 1, 1],
+    "G": [3, 2, 0, 0, 0, 3],
+    "Em": [0, 2, 2, 0, 0, 0],
+    "Dm": [-1, -1, 0, 2, 3, 1],
+    "A": [-1, 0, 2, 2, 2, 0],
+    "D": [-1, -1, 0, 2, 3, 2],
+    "G7": [3, 2, 0, 0, 0, 1],
+    "C7": [-1, 3, 2, 3, 1, 0],
+    "Bm": [-1, 2, 4, 4, 3, 2],
+    "E": [0, 2, 2, 1, 0, 0],
 }
 
 
@@ -184,6 +199,10 @@ def validate_chart_structure(chart: SongChart) -> list[ValidationIssue]:
             )
         )
 
+    is_guitar = (chart.instrument or "ukulele") == "electric_guitar"
+    expected_strings = 6 if is_guitar else 4
+    known = KNOWN_GUITAR_SHAPES if is_guitar else KNOWN_UKE_SHAPES
+
     for chord in sorted(seen_chords):
         shape = chart.shapes.get(chord)
         if shape is None:
@@ -197,30 +216,31 @@ def validate_chart_structure(chart: SongChart) -> list[ValidationIssue]:
             )
             continue
         frets = shape.frets
-        if len(frets) != 4:
+        if len(frets) != expected_strings:
             issues.append(
                 _issue(
                     "error",
                     "bad_fret_count",
-                    f"{chord}: frets debe tener 4 valores GCEA (tiene {len(frets)}).",
+                    f"{chord}: frets debe tener {expected_strings} valores "
+                    f"({'EADGBE' if is_guitar else 'GCEA'}; tiene {len(frets)}).",
                     f"shapes.{chord}",
                 )
             )
-        elif any(f < 0 or f > 15 for f in frets):
+        elif any(f < -1 or f > 15 for f in frets):
             issues.append(
                 _issue(
                     "error",
                     "fret_out_of_range",
-                    f"{chord}: trastes fuera de rango 0–15 ({frets}).",
+                    f"{chord}: trastes fuera de rango -1–15 ({frets}).",
                     f"shapes.{chord}",
                 )
             )
-        elif chord in KNOWN_SHAPES and frets != KNOWN_SHAPES[chord]:
+        elif chord in known and frets != known[chord]:
             issues.append(
                 _issue(
                     "info",
                     "shape_differs_from_common",
-                    f"{chord}: forma {frets} distinta de la abierta común {KNOWN_SHAPES[chord]}.",
+                    f"{chord}: forma {frets} distinta de la común {known[chord]}.",
                     f"shapes.{chord}",
                 )
             )
