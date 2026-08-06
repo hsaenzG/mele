@@ -2024,3 +2024,22 @@ button.accompany-btn {
 .fretboard.guitar .cell {
   min-height: 1.55rem;
 }
+
+.tuner-level {
+  height: 0.35rem;
+  margin: 0 auto 0.85rem;
+  max-width: 16rem;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.tuner-level-fill {
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #6fbf8a, var(--accent));
+  transition: width 60ms linear;
+}
+
+.tuner-needle.live {
+  background: var(--ok);
+}
